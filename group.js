@@ -51,7 +51,7 @@ function shareText(d) {
   if (d.s) L.push(`🔥 ${d.s} ${tn('card_streak', d.s)}`);
   L.push(`📈 ${d.tot} ${tn('card_total', d.tot)}`);
   d.ch.forEach(x => L.push(`🏁 ${x.c.t}: ${x.p.v}/${x.p.g} ${kindLabel(x.c, x.p.g)}`));
-  L.push(`#${shareToken(d)}`);
+  L.push(`(${t('share_code_note')})`, `#${shareToken(d)}`);   // v2.3.2: say what the code is; coach.html finds #DC1. anywhere
   return L.join('\n');
 }
 

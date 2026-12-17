@@ -326,6 +326,32 @@ Object.assign(ANIM, {
   M07: { arm: 2, keys: [[180, 180, 0, 60, 75, 60, 60, 60, 75, 0, 0], [180, 180, 0, 70, 85, 82, 82, 70, 85, 0, 0]], tempo: HOLD('in', 'back'), cue: ['nf'],
     props: [{ t: 'band2', a: 'nh', b: 'nf', solid: true }, { t: 'mat', w: 180 }] }
 });
+/* ---- v2.6.0 batch 8 (coach 16-12-2026): 5 new leg exercises without equipment, own drawings, same rules as batches 1–7 ---- */
+// lying on the back, shoulders on the floor: pose from the trunk angles and the place of each heel on the floor
+// (x from the shoulder), knees up. Thigh 46, shin 44. The head stays level, so it lies on the floor (radius 9, limbs 4 → heels 5 lower).
+const HEELS = (tl, tu, nx, fx, ny = -5, fy = -5) => {
+  const c = a => Math.cos(a * Math.PI / 180), s = a => Math.sin(a * Math.PI / 180), hx = -30 * (c(tl) + c(tu)), hy = -30 * (s(tl) + s(tu));
+  const leg = (x, y) => { const dx = x - hx, dy = y - hy, d = Math.min(Math.hypot(dx, dy), 89.5), b = Math.atan2(dy, dx), k = b + Math.acos((46 * 46 + d * d - 44 * 44) / (92 * d));
+    const kx = 46 * Math.cos(k), ky = 46 * Math.sin(k), r = v => Math.round(v * 1800 / Math.PI) / 10; return [r(k), r(Math.atan2(dy - ky, dx - kx))]; };
+  return [tl, tu, 180 - tu, -3, -3, ...leg(nx, ny), -3, -3, ...leg(fx, fy)];
+};
+const ARMF = { 3: 0, 4: 0, 7: 0, 8: 0 }, CHEST = { 3: -60, 4: 90, 7: -60, 8: 90 };   // arms forward / hands at the chest
+Object.assign(ANIM, {
+  L18: { arm: 2, anchor: 'nf', keys: [m(ST, ARMF), m([54, 60, 0, 0, 0, 0, -104, 0, 0, 0, -104], ARMF)],
+    tempo: [{ to: 1, s: 4, lab: 'slow' }, { hold: 1, lab: 'hold' }, { to: 0, s: 1, lab: 'up' }], cue: ['hip'] },
+  L19: { arm: 2, anchor: 'nf', keys: [m(ST, CHEST), m([56, 60, 0, 0, 0, 2, -106, 0, 0, 2, -106], CHEST), m([70, 73, 0, 0, 0, -36, -100, 0, 0, -36, -100], CHEST)],
+    tempo: [{ to: 1, s: 2, lab: 'down' }, { to: 2, s: 1, lab: 'half' }, { to: 1, s: 1, lab: 'again' }, { to: 0, s: 1, lab: 'up' }], cue: ['hip'] },
+  // H26: heels walk out one by one and back; hips stay high
+  // (every second key = halfway the step, with the stepping heel off the floor)
+  H26: { arm: 2, anchor: 'sh', keys: [HEELS(205, 200, 101, 101), HEELS(203.5, 199.5, 120, 101, 3), HEELS(202, 199, 140, 101), HEELS(200.5, 198, 140, 120, -5, 3), HEELS(199, 197, 140, 140),
+      HEELS(200.5, 198, 120, 140, 3), HEELS(202, 199, 101, 140), HEELS(203.5, 199.5, 101, 120, -5, 3)],
+    tempo: [1, 2, 3, 4, 5, 6, 7, 0].map((k, i) => ({ to: k, s: .5, e: i % 2 ? 'o' : 'i', lab: i < 4 ? 'wout' : 'wback' })), cue: ['nf'], props: [{ t: 'mat', w: 190 }] },
+  // H27: key 1 = halfway, so the heels slide along the floor
+  H27: { arm: 2, anchor: 'sh', keys: [HEELS(206, 201, 98, 98), HEELS(202.5, 199, 120, 120), HEELS(199, 197, 142, 142)],
+    tempo: [{ to: 1, s: 1, e: 'i', lab: 'sout' }, { to: 2, s: 1, e: 'o', lab: 'sout' }, { to: 1, s: .5, e: 'i', lab: 'sin' }, { to: 0, s: .5, e: 'o', lab: 'sin' }], cue: ['nf'], props: [{ t: 'pad', at: 'nf' }] },
+  // H28: the black heel is far away (long lever), the grey leg is lifted
+  H28: { arm: 2, anchor: 'sh', keys: [m(HEELS(180, 180, 136, 136), { 9: 90, 10: 5 }), m(HEELS(200, 198, 136, 136), { 9: 90, 10: 5 })], tempo: UPDN('up', 'down'), cue: ['hip'], props: [{ t: 'mat', w: 190 }] }
+});
 /* ---------- animation engine v2 (v2.3.0) ----------
    Timing: an exercise without "tempo" gets the v2.2 pattern generated from its period (35 % to key 1, 15 % hold, 35 % back,
    15 % hold, eased), so its movement is exactly as before. "tempo" = steps { to: key, s: seconds, e: easing, lab } and

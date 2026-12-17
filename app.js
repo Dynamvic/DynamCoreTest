@@ -1,7 +1,7 @@
 'use strict';
 /* DynamCore – user interface. Data: exercises.js, engine.js, i18n.js. Everything is stored on this phone only. */
 
-const VERSION = '2.3.0';
+const VERSION = '2.7.0';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -22,7 +22,15 @@ let S = Object.assign({ weekOv: {}, logs: [], tests: [], suggest: null, hideInst
    v2.1 (data version 4): S.engFrom = first plan week built with the new session builder (structured variation). Coach
    decision O4a: an athlete who already logged sessions switches at the start of the next block, so the current block
    keeps its arc; without logged sessions the new builder is used from week 1. Weeks before S.engFrom keep the v2.0.1
-   builder, so what they show does not change. From v2.1 every completed session also stores its exercises (log.ses). */
+   builder, so what they show does not change. From v2.1 every completed session also stores its exercises (log.ses).
+   v2.4 (data version 5, coach 03-12-2026): S.grpFrom = first plan week with the new group rules (replacement "Ik kan
+   niet", skipped group no longer counts as leg work) = the current week; S.prioFrom = first week with the new base-phase
+   order (2nd LEG instead of 2nd CORE at 4/wk) = next week, so the running week doesn't reshuffle. A new plan (wizard)
+   gets both from week 1. A week from grpFrom with "geen groepssessie" set by an older version gets its replacement once.
+   v2.6 (data version 6, coach 16-12-2026): S.legFrom = first plan week in which leg sessions never drop a round in a build week
+   = next week; S.libFrom = first week with the new leg exercises (and light weights at level 1) = start of the next block, so
+   the exercises of the running block stay. A new plan gets both from week 1; "Herstart plan" brings both to the restart week. */
+const nextBlockWeek = cw => { if (cw < 1) return 1; let w = cw + 1; while (weekInBlock(P, w) !== 0) w++; return w; };
 function firstV2Week() {
   const started = (S.logs || []).some(l => l && l.type && l.type !== 'GROUP');
   const cw = planWeekOf(P, today());
@@ -35,12 +43,84 @@ function migrateData() {
   if (!S.weekSnap || typeof S.weekSnap !== 'object' || Array.isArray(S.weekSnap)) S.weekSnap = {};
   if (P && !Array.isArray(P.pauses)) P.pauses = [];
   if (!S.blkSwaps || typeof S.blkSwaps !== 'object' || Array.isArray(S.blkSwaps)) S.blkSwaps = {};
-  if (!P || !P.start) { S.dataV = 4; if (!Number.isFinite(S.engFrom)) S.engFrom = 1; return; }
+  if (!Array.isArray(S.morn)) S.morn = [];   // v2.5.0: days with a morning stretch
+  if (!P || !P.start) { S.dataV = 6; if (!Number.isFinite(S.engFrom)) S.engFrom = 1; ['grpFrom', 'prioFrom', 'legFrom', 'libFrom'].forEach(k => { if (!Number.isInteger(S[k])) S[k] = 1; }); return; }
   repairSnaps(S, isDone);
   if (P.paused != null) { const wp = planWeekOf(P, P.paused); Object.keys(S.weekSnap).forEach(k => { if (+k > wp) delete S.weekSnap[k]; }); }
   routinesByDate();
   if ((S.dataV || 0) < 3) { orphanSweep(); S.dataV = 3; }
   if ((S.dataV || 0) < 4 || !Number.isFinite(S.engFrom)) { if (!Number.isFinite(S.engFrom)) S.engFrom = firstV2Week(); S.dataV = 4; }
+  if ((S.dataV || 0) < 5 || !Number.isInteger(S.grpFrom) || !Number.isInteger(S.prioFrom)) {
+    const cw = planWeekOf(P, today());
+    if (!Number.isInteger(S.grpFrom)) S.grpFrom = Math.max(1, cw);
+    if (!Number.isInteger(S.prioFrom)) { S.prioFrom = cw < 1 ? 1 : cw + 1; if (P.icuKey) S.icuResend = true; }   // future base weeks may change: re-send the plan once
+    Object.keys(S.weekOv || {}).forEach(k => { const w = +k, o = S.weekOv[k];
+      if (w >= S.grpFrom && o && o.groupOff && o.mk === undefined) { const r = makeupFor(P, S, w, Math.max(today(), mondayOfWeek(P, w))); o.mk = r.day; o.mkT = r.type; } });
+    S.dataV = 5;
+  }
+  if (!Array.isArray(P.restarts)) P.restarts = [];
+  if ((S.dataV || 0) < 6 || !Number.isInteger(S.legFrom) || !Number.isInteger(S.libFrom)) {
+    const cw = planWeekOf(P, today());
+    if (!Number.isInteger(S.legFrom)) S.legFrom = cw < 1 ? 1 : cw + 1;
+    if (!Number.isInteger(S.libFrom)) S.libFrom = nextBlockWeek(cw);
+    S.dataV = 6; if (P.icuKey) S.icuResend = true;   // future leg sessions change: re-send the plan once
+  }
+}
+/* ---------- v2.6.0: back after a break, restart (coach 16-12-2026) ----------
+   "Welkom terug": 14 days or more without a logged session (and the plan not paused). Proposal: 1 lighter week, from 28 days on
+   2 lighter weeks (one round fewer, × 0,85; first estimates). Starts this week when a session is still to come, else next week.
+   Shown until the athlete chooses or logs a session. */
+const BREAK_DAYS = 14, BREAK_LONG = 28;
+function breakInfo() {
+  const td = today(), cw = curWeek(); if (!P || P.paused != null || cw < 1) return null;
+  const ds = (S.logs || []).map(l => +l.d).filter(Number.isFinite); if (!ds.length) return null;
+  const last = Math.max(...ds), n = td - last; if (n < BREAK_DAYS || S.wbSeen === last) return null;
+  const pl = weekPlan(P, S, cw), from = pl.slots.some(s => pl.monday + s.day >= td && openSlot(cw, s)) ? cw : cw + 1;
+  // back from Thursday on: the rest of this week is light as well and does not count as the lighter week
+  const weeks = (n >= BREAK_LONG ? 2 : 1) + (from === cw && td - pl.monday >= 3 ? 1 : 0);
+  return { last, n, from, weeks, end: DN.fmtY(mondayOfWeek(P, from + weeks - 1) + 6) };
+}
+function welcomeCard() {
+  const b = breakInfo(); if (!b) return '';
+  return `<section class="card wback"><h3>${t('wb_title')}</h3><p>${t('wb_lead', { d: DN.fmtY(b.last), n: b.n })}</p>
+    <button class="btn big wide" data-act="wbeasy">${t('wb_easy1')}</button><p class="small muted">${t('wb_easy_d', { d: b.end })}</p>
+    <div class="row"><button class="btn quiet" data-act="wbnew">${t('wb_new')}</button><button class="btn quiet" data-act="wbskip">${t('wb_skip')}</button></div></section>`;
+}
+function easyRestart() {
+  const b = breakInfo(); if (!b) return;
+  freezeNow(); for (let i = 0; i < b.weeks; i++) weekOv(b.from + i).light = true;
+  S.wbSeen = b.last; if (P.icuKey) S.icuResend = true; saveAll(); rerender(); toast(t('wb_done', { d: b.end }));
+}
+/* "Herstart plan": a new block from this week, or from next week when a plan session of this week is already done.
+   Week numbers go on, everything done stays; from the restart week blocks and recovery weeks count anew (engine segOf). */
+const planLogs = w => S.logs.filter(l => l.w >= w && !String(l.key).startsWith('R-'));
+const restartWeek = () => { const cw = curWeek(); return S.logs.some(l => l.w === cw && !String(l.key).startsWith('R-')) ? cw + 1 : cw; };
+const restartUndo = () => { const u = S.rstUndo; return u && Number.isInteger(u.w) && (P.restarts || []).includes(u.w) && !planLogs(u.w).length ? u : null; };
+const syncDraft = () => { if (UI.settingsD) UI.settingsD.restarts = clone(P.restarts); };   // an open Settings draft must not undo it
+function doRestart() {
+  if (P.paused != null || curWeek() < 1) return;
+  if (restartUndo()) undoRestart(true);
+  freezeNow(); const w = restartWeek(), u = { w, legFrom: S.legFrom, libFrom: S.libFrom, ov: {} };
+  Object.keys(S.weekOv).forEach(k => { const o = S.weekOv[k]; if (+k < w || !o) return;   // own recovery switches and easy weeks from here on belong to the old blocks
+    const keep = {}; ['rec', 'light'].forEach(f => { if (o[f] !== undefined) { keep[f] = o[f]; delete o[f]; } }); if (Object.keys(keep).length) u.ov[k] = keep; });
+  P.restarts = [...new Set([...(P.restarts || []), w])].sort((a, b) => a - b);
+  S.legFrom = Math.min(S.legFrom, w); S.libFrom = Math.min(S.libFrom, w); S.rstUndo = u;
+  const ds = S.logs.map(l => +l.d).filter(Number.isFinite); if (ds.length) S.wbSeen = Math.max(...ds);
+  if (P.icuKey) S.icuResend = true;
+  syncDraft(); UI.viewWeek = null; saveAll(); rerender(); toast(t('rst_done', { d: DN.fmtY(mondayOfWeek(P, w)) }));
+}
+function undoRestart(quiet) {
+  const u = restartUndo(); if (!u) return;
+  P.restarts = P.restarts.filter(x => x !== u.w); S.legFrom = u.legFrom; S.libFrom = u.libFrom;
+  Object.keys(u.ov || {}).forEach(k => Object.assign(weekOv(+k), u.ov[k]));
+  delete S.rstUndo; if (P.icuKey) S.icuResend = true; syncDraft(); UI.viewWeek = null; saveAll();
+  if (!quiet) { rerender(); toast(t('rst_undone')); }
+}
+function restartCard() {
+  if (P.paused != null || curWeek() < 1) return '';
+  const u = restartUndo(), w = restartWeek();
+  return `<section class="card"><h3>${t('rst_hdr')}</h3>${u ? `<p class="small">${t('rst_on', { n: u.w })}</p><button class="btn quiet" data-act="rstundo">${t('rst_undo')}</button>`
+    : `<p class="small muted">${t('rst_d', { d: w === curWeek() ? t('rst_this') : t('rst_next', { d: DN.fmtY(mondayOfWeek(P, w)) }) })}</p><button class="btn quiet" data-act="restart">${UI.rstArmed ? t('rst_q') : t('rst_btn')}</button>`}</section>`;
 }
 /* routines (keys R-…) belong to the plan week of their date (coach 19-11-2026: also when done during a pause) */
 function routinesByDate() { (S.logs || []).forEach(l => { if (String(l.key).startsWith('R-') && Number.isFinite(l.d)) l.w = planWeekOf(P, l.d); }); }
@@ -98,7 +178,8 @@ document.documentElement.lang = lang();
 const IC = {
   left: '<svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>',
   right: '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>',
-  gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>',
+  // v2.3.2: a real cog (the old icon with 8 rays looked like a sun / brightness)
+  gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
   check: '<svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>',
   swap: '<svg viewBox="0 0 24 24"><path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/></svg>',
   play: '<svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg>',
@@ -140,7 +221,7 @@ function defaultProfile() {
 }
 const OPT = {
   rider: ['road', 'crit', 'gravel', 'mtb', 'tri'],
-  complaints: ['back', 'knee', 'shoulder', 'neck', 'hip'],
+  complaints: ['back', 'knee', 'shoulder', 'elbow', 'neck', 'hip'],
   eq: ['roller', 'ball', 'miniband', 'band', 'db', 'kb', 'swiss', 'bench', 'gym'],
   focus: ['strength', 'legs', 'core', 'mobility', 'back']
 };
@@ -163,8 +244,13 @@ function field(D, name) {
       <span class="lbl sub">${t('wz_group_focus')}</span><div class="chips">${OPT.focus.map(v => chip('fchip', `data-f="group.focus" data-v="${v}"`, D.group.focus.includes(v), t('focus_' + v))).join('')}</div>` : ''}</div>`;
     case 'hardBike': return `<div class="fld"><span class="lbl">${t('wz_hardbike')} <small>(${t('optional')})</small></span>${multi([0, 1, 2, 3, 4, 5, 6], D.hardBike, v => dayName(v))}<small class="muted">${t('wz_hardbike_note')}</small></div>`;
     case 'dur': return `<div class="fld"><span class="lbl">${t('wz_dur')}</span>${single([15, 20, 30, 45], D.dur, v => `${v} ${t('min')}`)}</div>`;
-    case 'start': return P && D !== UI.wz?.d && startLocked() ? `<div class="fld"><span class="lbl">${t('wz_start')}</span><b>${DN.fmtY(DN.parse(P.start))}</b><small class="muted">${t('start_locked')}</small></div>`
-      : `<label class="fld"><span class="lbl">${t('wz_start')}</span><input type="date" id="f-start" data-field="start" value="${D.start}"></label>`;
+    case 'start': {
+      if (P && D !== UI.wz?.d && startLocked()) return `<div class="fld"><span class="lbl">${t('wz_start')}</span><b>${DN.fmtY(DN.parse(P.start))}</b><small class="muted">${t('start_locked')}</small></div>`;
+      // v2.3.1: a date that is not a Monday: say which Monday week 1 starts on (and that earlier days don't count)
+      let hint = '';
+      if (/^\d{4}-\d{2}-\d{2}$/.test(D.start || '')) { const sd = DN.parse(D.start), mon = DN.monday(sd); if (sd !== mon) hint = `<small class="muted">${t(mon < today() ? 'start_hint_past' : 'start_hint', { d: DN.fmtY(mon) })}</small>`; }
+      return `<label class="fld"><span class="lbl">${t('wz_start')}</span><input type="date" id="f-start" data-field="start" value="${D.start}"></label>${hint}`;
+    }
     case 'rk': return `<div class="fld"><span class="lbl">${t('wz_rk')}</span>${single([3, 4, 5, 0], D.rk, v => v ? t('wz_rk_every', { n: v }) : t('wz_rk_none'))}</div>`;
     case 'races': return `<div class="fld"><span class="lbl">${t('wz_races')} <small>(${t('optional')})</small></span>
       <div class="races">${D.races.map((r, i) => `<div class="race"><b>${DN.fmtY(DN.parse(r.d))}</b><span>${esc(r.n)}</span><button class="iconbtn sm" data-act="rmrace" data-i="${i}" aria-label="x">${IC.x}</button></div>`).join('')}</div>
@@ -203,6 +289,7 @@ function vWizard() {
   let body = '';
   if (st.intro) body = `<picture class="logo-big"><source srcset="icons/logo-light.png" media="(prefers-color-scheme: dark)"><img src="icons/logo-dark.png" alt="DynamVic Cycling coach"></picture>
     <p class="lead">${t('wz_lead')}</p>${field(d, 'lang')}
+    <div class="row"><button type="button" class="btn quiet" data-act="wzrestore">${t('wz_restore')}</button></div>
     <div class="card notice"><h3>${t('wz_disclaimer_title')}</h3><p>${t('disclaimer')}</p>
     <label class="check"><input type="checkbox" id="f-accept" data-field="accepted" ${d.accepted ? 'checked' : ''}><span>${t('wz_accept')}</span></label></div>`;
   else if (st.level) {
@@ -228,7 +315,7 @@ function summaryCard(d) {
     [t('wz_per_week'), d.perWeek + (d.group.on ? ` (${t('type_GROUP')} ${dayName(d.group.day)})` : '')],
     [t('wz_days'), d.days.map(x => dayName(x)).join(', ')],
     [t('wz_dur'), `${d.dur} ${t('min')}`],
-    [t('wz_start'), DN.fmtY(DN.parse(d.start))],
+    [t('wz_start'), DN.fmtY(DN.monday(DN.parse(d.start)))],   // v2.3.1: the Monday week 1 really starts on
     [t('wz_rk'), d.rk ? t('wz_rk_every', { n: d.rk }) : t('wz_rk_none')],
     [t('equipment'), d.eq.length ? d.eq.map(e => t('eq_' + e)).join(', ') : '–'],
     [t('wz_complaints'), d.complaints.length ? d.complaints.map(c => t('cmp_' + c)).join(', ') : '–'],
@@ -250,6 +337,9 @@ function testForm(vals) {
 }
 
 /* ---------- week ---------- */
+/* v2.3.2 (coach D1): the test of this plan week is already filled in (e.g. in the wizard) → the "begin met de test" reminders
+   are not shown; the week stays a test week (planning unchanged) */
+function testDone(w) { const r = S.tests.find(x => x.w === w); return !!(r && levelFromTest(r)); }
 function isDone(w, key) { return S.logs.some(l => l.w === w && l.key === key); }
 function slotTitle(s) { return s.type === 'GROUP' ? `${t('type_GROUP')}${s.focus && s.focus.length ? ' · ' + s.focus.map(f => t('focus_' + f)).join(', ') : ''}` : t('type_' + s.type); }
 function vWeek() {
@@ -260,17 +350,21 @@ function vWeek() {
   let top = topbar(P.name ? `${P.name}` : 'DynamCore');
   if (P.paused) return top + `<div class="card"><p>${t('paused', { d: DN.fmtY(P.paused) })}</p><button class="btn primary" data-act="resume">${t('resume')}</button></div>`;
   const tv = !!plan.travel;
-  const pills = `<span class="pill ph-${plan.phase}">${t('phase_' + plan.phase)}</span>${plan.rec ? `<span class="pill rec">${plan.phase === 'race' ? t('rec_race') : t('recovery_week')}</span>` : ''}${tv ? `<span class="pill rec">${t('travel_mode')}</span>` : ''}`;
+  const pills = `<span class="pill ph-${plan.phase}">${t('phase_' + plan.phase)}</span>${plan.rec ? `<span class="pill rec">${plan.phase === 'race' ? t('rec_race') : t('recovery_week')}</span>` : plan.light ? `<span class="pill rec">${t('back_week')}</span>` : ''}${tv ? `<span class="pill rec">${t('travel_mode')}</span>` : ''}`;
   let html = top + `<section class="weekhead">
     <button class="iconbtn" data-act="wk" data-d="-1" aria-label="${t('wk_prev')}" ${w <= 1 ? 'disabled' : ''}>${IC.left}</button>
     <div><div class="big">${t('week_n', { n: w })}</div><div class="sub">${DN.fmt(plan.monday)} – ${DN.fmt(plan.monday + 6)} ${pills}</div></div>
     <button class="iconbtn" data-act="wk" data-d="1" aria-label="${t('wk_next')}">${IC.right}</button></section>`;
-  if (w === cw) html += todayCard(plan);
+  // v2.6: after a break the choice comes first (one main button on the screen); the sessions stay in the day list below
+  const wb = w === cw ? welcomeCard() : '';
+  const gs = w === cw ? gsGet() : null;   // v2.7: an interrupted session comes first; its own today card is then not repeated
+  if (gs) html = html.replace('<section class="weekhead">', gsCard(gs) + '<section class="weekhead">');
+  if (w === cw) html += wb || (gs && !gs.s.routine && gs.s.w === w && todayKey(plan) === gs.s.key ? '' : todayCard(plan));
   html += accExpiryWarning() + backupReminder();
   if (cw < 1 && w === 1) html += `<div class="card"><p>${t('not_started', { d: DN.fmtY(startNum(P)) })}</p></div>`;
   if (S.suggest && S.suggest !== P.level) html += `<div class="card ok"><p>${t('suggest_level', { l: S.suggest, name: t('lvl_' + S.suggest) })}</p><div class="row"><button class="btn primary" data-act="acceptlvl">${t('accept')}</button><button class="btn quiet" data-act="declinelvl">${t('decline')}</button></div></div>`;
   const testSlot = plan.slots.find(s => s.test);
-  if (testSlot) html += `<div class="card"><p>${t('test_due', { d: dayName(testSlot.day, true) })} <a href="#progress" data-act="gotest" data-w="${w}">${t('go_test')}</a></p></div>`;
+  if (testSlot && !testDone(w)) html += `<div class="card"><p>${t('test_due', { d: dayName(testSlot.day, true) })} <a href="#progress" data-act="gotest" data-w="${w}">${t('go_test')}</a></p></div>`;
   if (plan.dropped) html += `<div class="card warnc"><p>${t('dropped_warn', { n: plan.dropped })}</p></div>`;
   // days
   let rows = '';
@@ -292,6 +386,7 @@ function vWeek() {
    Rest day / all done: a line with the next open session of this week (no Start). Group session: only "Gedaan".
    Missed sessions of earlier days are not repeated here (they stay in the day list). */
 const openSlot = (w, s) => !s.skipped && !s.paused && !isDone(w, s.key);
+const todayKey = plan => { const d = today() - plan.monday, s = plan.slots.filter(x => x.day === d && openSlot(plan.w, x))[0]; return s ? s.key : null; };
 function todayCard(plan) {
   const w = plan.w, d = today() - plan.monday; if (d < 0 || d > 6 || P.paused) return '';
   const todays = plan.slots.filter(s => s.day === d), open = todays.filter(s => openSlot(w, s));
@@ -305,7 +400,7 @@ function todayCard(plan) {
   const alsoL = also ? `<button class="linkbtn" ${also.type === 'GROUP' ? `data-act="grpopen" data-w="${w}"` : `data-act="open" data-w="${w}" data-k="${also.key}"`}>${t('today_also', { t: esc(slotTitle(also)) })}</button>` : '';
   if (s.type === 'GROUP')
     return `<section class="card todayc" style="--tc:${typeColor('GROUP')}">${head}<b class="tdt">${esc(slotTitle(s))}</b>
-      <div class="tdb"><button class="btn big" data-act="grpopen" data-w="${w}">${IC.check}<span>${t('today_done_btn')}</span></button></div>${alsoL}</section>`;
+      <div class="tdb"><button class="btn big" data-act="grpopen" data-w="${w}">${IC.check}<span>${t('today_done_btn')}</span></button>${plan.v24 ? `<button class="btn quiet" data-act="grpcant" data-w="${w}">${t('grp_cant_short')}</button>` : ''}</div>${alsoL}</section>`;
   const ses = buildSession(P, S, plan, s);
   return `<section class="card todayc" style="--tc:${typeColor(s.type)}">${head}
     <button class="si" data-act="open" data-w="${w}" data-k="${s.key}"><b class="tdt">${t('type_' + s.type)}${s.test ? ' + TEST' : ''}</b><span class="meta">${t('est', { n: ses.est })} · ${ses.ident ? t('ident_' + ses.type + '_' + ses.ident) : t('style_' + ses.style)} · RPE ${RPE_TARGET[s.type]}</span>${eqIcons(sessionEquip(P, ses))}</button>
@@ -322,7 +417,7 @@ function slotCard(plan, s, dn) {
   }
   const ses = buildSession(P, S, plan, s);
   return `<div class="slot" style="--tc:${typeColor(s.type)}"><button class="si" data-act="open" data-w="${w}" data-k="${s.key}">
-    <span class="tk">${t('typeS_' + s.type)}${s.test ? ' + TEST' : ''}</span><b>${t('type_' + s.type)}</b><span class="meta">${t('est', { n: ses.est })} · ${ses.ident ? t('ident_' + ses.type + '_' + ses.ident) : t('style_' + ses.style)} · RPE ${RPE_TARGET[s.type]}</span>${eqIcons(sessionEquip(P, ses))}${status}</button>${menu}</div>`;
+    <span class="tk">${t('typeS_' + s.type)}${s.test ? ' + TEST' : ''}</span><b>${t('type_' + s.type)}</b><span class="meta">${t('est', { n: ses.est })} · ${ses.ident ? t('ident_' + ses.type + '_' + ses.ident) : t('style_' + ses.style)} · RPE ${RPE_TARGET[s.type]}</span>${s.mk ? `<span class="meta mkt">${t('mk_tag')}</span>` : ''}${eqIcons(sessionEquip(P, ses))}${status}</button>${menu}</div>`;
 }
 function slotMenu(w, k) {
   const plan = weekPlan(P, S, w), s = plan.slots.find(x => x.key === k); if (!s) return;
@@ -332,10 +427,12 @@ function slotMenu(w, k) {
     if (s.skipped) items += b('unskip', t('undo_skip'));
     else {
       items += s.type === 'GROUP' ? b('grpopen', t('mark_done')) : b('slotdone', t('mark_done'));
+      if (s.type === 'GROUP' && plan.v24) items += b('grpcant', t('grp_cant'));   // v2.4 R1
       if (moveDays(plan, s).length) items += b('movesheet', t('move'));
-      items += b('skip', t('skip'));
+      items += b('skip', s.type === 'GROUP' && plan.v24 ? t('grp_skip') : t('skip'));
     }
   }
+  if (s.mk && !done) items += b('grpback', t('grp_undo'));   // v2.4: the replacement → group back
   if (s.type === 'GROUP') items += b('groupedit', t('group_edit'));
   sheet(`<h3>${esc(slotTitle(s))}</h3><p class="small muted">${dayName(s.day, true)} ${DN.fmt(dn)}</p><div class="menu">${items}</div>`);
 }
@@ -386,6 +483,7 @@ function resolveSession() {
   if (c.routine) {
     const w = Math.max(1, curWeek());
     const plan = weekPlan(P, S, w);
+    if (c.routine === 'MORN') return { plan, slot: { type: 'MORN', key: 'R-MORN', idx: 7 }, ses: buildMorning(P, today()), routine: 'MORN' };   // v2.5.0
     const type = c.routine === 'TRAVEL' ? 'CORE' : c.routine === 'EXTRA' ? c.type : c.routine;
     const slot = { type, key: 'R-' + c.routine, idx: 7 };
     const p2 = c.routine === 'EXTRA' ? plan : { ...plan, rec: false };
@@ -399,8 +497,30 @@ function resolveSession() {
   if (log && log.ses) ses = unpackSes(log.ses, ses) || ses;
   return { plan, slot, ses, routine: null };
 }
+/* v2.5.0: morning stretch (coach 16-12-2026). Done = one tap (or the end of the guided mode), no RPE. It is kept as a list of
+   days (S.morn), not as a session in S.logs, so it never counts in the week, streak, challenges, share card, load or
+   Intervals.icu. */
+const mornToday = () => Array.isArray(S.morn) && S.morn.includes(today());
+const mornWeek = () => { const m = DN.monday(today()); return new Set((S.morn || []).filter(d => d >= m && d <= today())).size; };
+function mornSet(on) {
+  const td = today(); S.morn = (Array.isArray(S.morn) ? S.morn : []).filter(d => d !== td);
+  if (on) S.morn.push(td);
+  S.morn = S.morn.slice(-400); saveAll();
+}
+function vMorning(r) {
+  const done = mornToday(), b = r.ses.blocks[0];
+  return topbar(t('type_MORN'), { back: true, gear: false }) + `<section class="sesshead" style="--tc:${typeColor('MORN')}">
+    <span class="tk">${t('tab_routines')} · ${dayName(DN.dow(today()), true)} ${DN.fmt(today())}</span>
+    <div class="meta"><b>${t('est', { n: r.ses.est })}</b> · ${t('lib_noeq')}</div></section>
+    <p class="small muted">${t('morn_note')}</p>
+    <section class="blk"><ol class="ex one">${b.items.map(i => `<li><button class="exr" data-act="exinfo" data-id="${i.id}"><span class="n">${esc(exName(i.id))}</span><span class="dose">${fmtDose(i.dose)}</span></button></li>`).join('')}</ol></section>
+    ${done ? `<p class="ok">${IC.check} ${t('morn_done_today')}</p>` : ''}
+    <div class="stickbar"><button class="btn wide big" data-act="guided">${IC.play}<span>${t('start_guided')}</span></button></div>
+    <div class="stick"><button class="btn quiet wide" data-act="morndone">${done ? t('undo_done') : t('mark_done')}</button></div>`;
+}
 function vSession() {
   const r = resolveSession(); if (!r) { location.hash = '#week'; return ''; }
+  if (r.routine === 'MORN') return vMorning(r);
   const { plan, slot, ses } = r;
   const title = r.routine === 'TRAVEL' ? t('r_travel') : t('type_' + ses.type);
   let html = topbar(title, { back: true, gear: false });
@@ -412,10 +532,10 @@ function vSession() {
     ${eqIcons(sessionEquip(P, ses), true)}
     ${durs.length ? `<div class="chips">${durs.map(d => chip('dur', `data-v="${d}"`, d === ses.dur, `${d} ${t('min')}`)).join('')}</div>` : ''}</section>`;
   if (ses.logged) html += `<p class="small muted">${t('logged_note')}</p>`;
-  else if (ses.wph && !r.routine) html += `<div class="card wph"><p><b>${t('wph_' + ses.wph)}</b> ${t('wph_' + ses.wph + '_d')}</p></div>`;
-  if (ses.test) html += `<div class="card"><p><b>${t('with_test')}</b> <a href="#progress" data-act="gotest" data-w="${plan.w}">${t('go_test')}</a></p></div>`;
+  else if (ses.wph && !r.routine && !(ses.wph === 'back' && ses.type === 'MOB')) html += `<div class="card wph"><p><b>${t('wph_' + ses.wph)}</b> ${t('wph_' + ses.wph + '_d')}</p></div>`;
+  if (ses.test && !testDone(plan.w)) html += `<div class="card"><p><b>${t('with_test')}</b> <a href="#progress" data-act="gotest" data-w="${plan.w}">${t('go_test')}</a></p></div>`;
   if (ses.travel) html += `<p class="small muted">${t('travel_on')}</p>`;
-  html += ses.blocks.map(b => `<section class="blk"><div class="bh"><span>${t('blk_' + b.k)}</span>${b.rounds > 1 || b.rest ? `<span class="muted">${b.rounds > 1 ? t('rounds', { n: b.rounds }) : ''}${b.rest ? ' · ' + t('rest_s', { n: b.rest }) : ''}</span>` : ''}</div>
+  html += ses.blocks.map(b => `<section class="blk"><div class="bh"><span>${t('blk_' + b.k)}</span>${b.rounds > 1 || b.rest ? `<span class="muted">${restLine(b, ' · ')}</span>` : ''}</div>
     <ol class="ex">${b.items.map(i => `<li><button class="exr" data-act="exinfo" data-id="${i.id}"><span class="n">${esc(exName(i.id))}${i.cue ? `<small class="cue">${esc(t(i.cue))}</small>` : ''}</span><span class="dose">${fmtDose(i.dose)}</span></button>${r.routine || ses.logged ? '' : `<button class="iconbtn sm" data-act="swapsheet" data-id="${i.id}" data-orig="${i.orig}" aria-label="${t('swap')}">${IC.swap}</button>`}</li>`).join('')}</ol></section>`).join('');
   const done = !r.routine && isDone(plan.w, slot.key);
   // v2.2: Start stays visible at the bottom of the screen (sticky above the tab bar); the Intervals.icu text is folded
@@ -425,13 +545,21 @@ function vSession() {
     <details class="card icuc"><summary>${t('icu_copy_sum')}</summary><p class="small muted">${P.icuKey ? t('icu_send_note') : t('intervals_note')}</p><div class="row"><button class="btn ghost" data-act="copyint">${t('copy_intervals')}</button><span class="msg" id="cmsg"></span></div><pre class="itxt" id="itxt">${esc(intervalsText(r))}</pre></details>`;
   return html;
 }
+/* v2.3.2: "3 rondes · 60 s rust · 90 s tussen rondes" – guided mode rests roundRest after the last exercise of a round */
+function restLine(b, sep) {
+  const p = [];
+  if (b.rounds > 1) p.push(t('rounds', { n: b.rounds }));
+  if (b.rest) p.push(t('rest_s', { n: b.rest }));
+  if (b.rest && b.rounds > 1 && b.roundRest && b.roundRest !== b.rest) p.push(t('round_rest', { n: b.roundRest }));
+  return p.join(sep);
+}
 function intervalsText(r) {
   const { ses, plan, slot } = r, L = [];
   L.push(`DynamCore – ${t('type_' + ses.type)}${r.routine ? '' : ` | ${t('week_n', { n: plan.w })} ${dayName(slot.day)}`} | ${t('est', { n: ses.est })} | RPE ${RPE_TARGET[ses.type]}`);
   if (ses.ident) L.push(`${t('ident_' + ses.type + '_' + ses.ident)}${ses.wph ? ' · ' + t('wph_' + ses.wph) : ''}`);
   const eqs = sessionEquip(P, ses); L.push(`${t('equipment')}: ${eqs.length ? eqs.map(x => t('eq_' + x)).join(', ') : t('eq_nothing')}`);
   ses.blocks.forEach(b => {
-    L.push(`${t('blk_' + b.k)}${b.rounds > 1 ? ' – ' + t('rounds', { n: b.rounds }) : ''}${b.rest ? ', ' + t('rest_s', { n: b.rest }) : ''}:`);
+    L.push(`${t('blk_' + b.k)}${b.rounds > 1 || b.rest ? ' – ' + restLine(b, ', ') : ''}:`);
     b.items.forEach(i => L.push(`• ${exName(i.id)}  ${fmtDose(i.dose)}${i.cue ? ' (' + t(i.cue) + ')' : ''}`));
   });
   L.push(lang() === 'nl' ? 'Na de sessie: RPE (1–10) + opmerking.' : 'After the session: RPE (1–10) + remark.');
@@ -446,9 +574,13 @@ function vPlan() {
   let rows = '';
   for (let w = Math.max(1, cw - 1); w < cw + 12; w++) {
     const pl = weekPlan(P, S, w);
+    // v2.3.2: the recovery toggle is a small on/off switch ("Herstel"); the row says "Herstelweek" only when it is one;
+    // current and past weeks show "a van b gedaan" (b = sessions not skipped)
+    const need = pl.slots.filter(s => !s.skipped), nd = need.filter(s => isDone(w, s.key)).length;
+    const st = w <= cw && need.length ? `<small class="wst${nd === need.length ? ' ok' : ''}">${t('plan_done', { a: nd, b: need.length })}</small>` : '';
     rows += `<div class="pw${w === cw ? ' cur' : ''}${pl.rec ? ' rec' : ''}"><button class="pwn" data-act="gow" data-w="${w}"><b>${w}</b><small>${DN.fmt(pl.monday)}</small></button>
-      <div class="pwm"><span class="pill ph-${pl.phase}">${t('phase_' + pl.phase)}</span><div class="pws">${pl.slots.map(s => `<span class="sc${isDone(w, s.key) ? ' done' : ''}${s.skipped ? ' skip' : ''}" style="--tc:${typeColor(s.type)}">${dayName(s.day)} · ${t('typeS_' + s.type)}${s.test ? ' + T' : ''}</span>`).join('')}</div></div>
-      <button class="chip sm" data-act="togrec" data-w="${w}" aria-pressed="${pl.rec}" title="${t('toggle_rec')}">${t('recovery_week').split(' ')[0]}</button></div>`;
+      <div class="pwm"><div class="pwh"><span class="pill ph-${pl.phase}">${t('phase_' + pl.phase)}</span>${pl.rec ? `<small class="muted">· ${pl.phase === 'race' ? t('rec_race') : t('recovery_week')}</small>` : pl.light ? `<small class="muted">· ${t('back_week')}</small>` : ''}</div><div class="pws">${pl.slots.map(s => `<span class="sc${isDone(w, s.key) ? ' done' : ''}${s.skipped ? ' skip' : ''}" style="--tc:${typeColor(s.type)}">${dayName(s.day)} · ${t('typeS_' + s.type)}${s.test ? ' + T' : ''}</span>`).join('')}</div>${st}</div>
+      <button class="recsw" data-act="togrec" data-w="${w}" aria-pressed="${pl.rec}" aria-label="${t('toggle_rec')} · ${t('week_n', { n: w })}"><span class="tog"><i></i></span><small>${t('rec_short')}</small></button></div>`;
   }
   html += `<section class="plist">${rows}</section>
     <section class="card"><h3>${t('intervals_hdr')}</h3>${P.icuKey ? `<div class="row"><button class="btn primary" data-act="icusend">${t('icu_send')}</button></div><p class="msg" id="icumsg" aria-live="polite"></p><p class="small muted">${t('icu_send_note')}</p>` : `<p class="small muted">${t('icu_setup')}</p><button class="btn ghost" data-act="go" data-to="settings">${t('settings')}</button>`}</section>
@@ -459,7 +591,9 @@ function vPlan() {
 /* ---------- routines ---------- */
 function vRoutines() {
   const card = (k, title, d, extra = '') => `<div class="card rt"><div><h3>${title}</h3><p class="small muted">${d}</p>${extra}</div><button class="btn" data-act="routine" data-r="${k}">${t('start')}</button></div>`;
+  const mw = mornWeek(), mornX = mw ? `<p class="small${mornToday() ? ' mornok' : ' muted'}">${mornToday() ? IC.check + ' ' + t('morn_done_today') + ' · ' : ''}${t('morn_week', { n: mw })}</p>` : '';
   return topbar(t('routines_title')) + `<section class="rts">
+    ${card('MORN', t('type_MORN'), t('r_morn_d'), mornX)}
     ${card('ACT', t('r_act'), t('r_act_d'))}${card('REC', t('r_rec'), t('r_rec_d'))}${card('TRAVEL', t('r_travel'), t('r_travel_d'))}
     ${card('EXTRA', t('r_extra'), t('r_extra_d'), `<div class="chips">${['CORE', 'LEG', 'MOB'].map(x => chip('extratype', `data-v="${x}"`, UI.extraType === x, t('type_' + x))).join('')}</div>`)}
     <div class="card rt"><div><h3>${t('r_test')}</h3><p class="small muted">${t('r_test_d')}</p></div><button class="btn ghost" data-act="go" data-to="progress">${t('go_test')}</button></div></section>`;
@@ -473,7 +607,7 @@ function vProgress() {
   const lv = P.level || 1;
   let html = topbar(t('progress_title'));
   html += `<section class="card"><div class="row between"><div><span class="eyebrow">${t('cur_level')}</span><div class="lvl">${lv} · ${t('lvl_' + lv)} ${lvlDots(lv)}</div></div></div>
-    <p class="small muted">${t('adj_now')}: ${['CORE', 'LEG', 'MOB'].map(x => `${t('typeS_' + x)} ${((P.adj || {})[x] || 0) > 0 ? '+' : ''}${(P.adj || {})[x] || 0}`).join(' · ')}</p></section>`;
+    <p class="small muted">${t('adj_now')}: ${['CORE', 'LEG', 'MOB'].map(x => { const n = ((P.adj || {})[x] || 0) + (x === 'LEG' ? legPlus(P) : 0); return `${t('typeS_' + x)} ${n > 0 ? '+' : ''}${n}`; }).join(' · ')}</p></section>`;
   // v2.2: results first (weeks done, test charts, recent sessions); the test form is folded behind "Test invullen"
   // (opened directly from the "test due" link on the week); group challenges after the results.
   html += `<details class="card testd" id="testd"${UI.testOpen ? ' open' : ''}><summary>${t('test_enter', { n: UI.testW })}</summary>${testForm(rec)}<p class="msg" id="tmsg"></p></details>`;
@@ -493,17 +627,31 @@ function testChart(k) {
   const pts = series.map(([sd]) => recs.map(r => [r.w, testVal(r, k, sd)]).filter(p => p[1] != null));
   const vals = pts.flat().map(p => p[1]);
   if (!vals.length) return `<p class="small muted">${t('chart_empty')}</p>`;
-  const W = 320, H = 150, Lm = 36, Rm = 12, T = 16, B = 24;
+  const num = v => String(v).replace('.', ',');   // comma decimal in both languages
+  const unit = f.unit === 'reps' ? t('reps') : f.unit;
+  // v2.3.2: one test week → the numbers instead of a chart with a single dot
+  const tw = [...new Set(pts.flat().map(p => p[0]))];
+  if (tw.length < 2) {
+    const tiles = series.map(([sd], si) => pts[si].length ? `<div class="ttile"><small>${sd ? t(sd === 'L' ? 'left' : 'right') : t('week_n', { n: tw[0] })}</small><b>${num(pts[si][0][1])}</b> <span>${unit}</span></div>` : '').join('');
+    return `<div class="ttiles">${tiles}</div><p class="small muted">${t('chart_one', { n: tw[0] })}</p>`;
+  }
+  const W = 320, H = 150, Lm = 36, Rm = 12, T = 16, B = 24, Pd = 14;
   const ws = recs.map(r => r.w); const w0 = Math.min(...ws), w1 = Math.max(...ws, w0 + 1);
-  let lo = Math.min(0, ...vals), hi = Math.max(0, ...vals); if (hi === lo) hi = lo + 1; const pad = (hi - lo) * 0.18; hi += pad; if (lo < 0) lo -= pad;
-  const x = w => Lm + (w - w0) / (w1 - w0) * (W - Lm - Rm), y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
-  let g = [lo, (lo + hi) / 2, hi].map(v => Math.round(v)).map(v => `<line x1="${Lm}" x2="${W - Rm}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${Lm - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${v}</text>`).join('');
-  g += [...new Set(ws)].map(w => `<text x="${x(w)}" y="${H - 6}" text-anchor="middle" font-size="11" fill="var(--muted)">${lang() === 'nl' ? 'wk' : 'wk'} ${w}</text>`).join('');
+  // v2.3.2: round axis steps (1/2/5 × 10ⁿ), points kept inside the frame, value labels only on the latest test
+  const lo0 = Math.min(0, ...vals), hi0 = Math.max(0, ...vals), raw = Math.max(1, (hi0 - lo0) / 2);
+  const mag = Math.pow(10, Math.floor(Math.log10(raw))), step = [1, 2, 5, 10].map(m => m * mag).find(s => s >= raw);
+  const lo = Math.floor(lo0 / step) * step, hi = Math.ceil(hi0 / step) * step + (Math.ceil(hi0 / step) * step - hi0 < step * 0.15 ? step : 0);
+  const ticks = []; for (let v = lo; v <= hi + 1e-9; v += step) ticks.push(Math.round(v * 10) / 10);
+  const x = w => Lm + Pd + (w - w0) / (w1 - w0) * (W - Lm - Rm - 2 * Pd), y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+  let g = ticks.map(v => `<line x1="${Lm}" x2="${W - Rm}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${Lm - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${num(v)}</text>`).join('');
+  g += [...new Set(ws)].map(w => `<text x="${x(w)}" y="${H - 6}" text-anchor="middle" font-size="11" fill="var(--muted)">wk ${w}</text>`).join('');
   pts.forEach((ps, si) => {
     const col = series[si][1];
     if (ps.length > 1) g += `<polyline fill="none" stroke="${col}" stroke-width="2.5" points="${ps.map(p => `${x(p[0])},${y(p[1])}`).join(' ')}"/>`;
-    ps.forEach(p => { const other = pts[1 - si] && pts[1 - si].find(q => q[0] === p[0]); const above = !other || p[1] > other[1] || (p[1] === other[1] && si === 0);
-      g += `<circle cx="${x(p[0])}" cy="${y(p[1])}" r="4" fill="${col}"/><text x="${x(p[0])}" y="${y(p[1]) + (above ? -8 : 16)}" text-anchor="middle" font-size="11" font-weight="600" fill="${col}">${p[1]}</text>`; });
+    ps.forEach((p, pi) => { g += `<circle cx="${x(p[0])}" cy="${y(p[1])}" r="4" fill="${col}"/>`;
+      if (pi !== ps.length - 1) return;
+      const other = pts[1 - si] && pts[1 - si].find(q => q[0] === p[0]); const above = !other || p[1] > other[1] || (p[1] === other[1] && si === 0);
+      g += `<text x="${x(p[0])}" y="${y(p[1]) + (above ? -8 : 16)}" text-anchor="middle" font-size="11" font-weight="600" fill="${col}">${num(p[1])}</text>`; });
   });
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${k}">${g}</svg>${f.lr ? `<div class="legend"><span><i style="background:var(--accent)"></i>${t('left')}</span><span><i style="background:var(--t-LEG)"></i>${t('right')}</span></div>` : ''}`;
 }
@@ -513,7 +661,15 @@ function libList() {
   const q = UI.libQ.trim().toLowerCase(), ctx = makeCtx({ ...P, complaints: [], blocked: [] }, false);
   const list = EX.filter(e => !e.hidden && (UI.libCat === 'all' || CAT_OF(e.pat) === UI.libCat) && (!UI.libMine || !e.eq.length || e.eq.some(x => ctx.eq.has(x)))
     && (!q || `${e.id} ${e.n.nl} ${e.n.en} ${e.why[lang()]}`.toLowerCase().includes(q)));
-  return list.length ? list.map(e => `<div class="card">${exCard(e, true)}</div>`).join('') : `<p class="muted">${t('lib_empty')}</p>`;
+  return list.length ? list.map(libRow).join('') : `<p class="muted">${t('lib_empty')}</p>`;
+}
+/* v2.3.2: the library is a compact list (still thumbnail, name, level, category · equipment; "Niet bij" only when it matches
+   the athlete's own complaints). Tapping a row opens the same exercise sheet as in a session (moving figure, cues, fault, …). */
+function libRow(e) {
+  const L = lang(), warn = e.avoid.filter(a => (P.complaints || []).includes(a));
+  return `<button class="lrow" data-act="exinfo" data-id="${e.id}">${ANIMV.has(e.id) ? `<span class="lth">${ANIMV.svg(e.id, 'still', { tight: true })}</span>` : '<span class="lth"></span>'}
+    <span class="lrt"><span><b>${esc(e.n[L])}</b>${lvlDots(e.lvl)}</span><small>${t('cat_' + CAT_OF(e.pat))} · ${e.eq.length ? e.eq.map(x => t('eq_' + x)).join(' / ') : t('lib_noeq')}</small>${warn.length ? `<small class="warn">${t('not_with')}: ${warn.map(a => t('cmp_' + a)).join(', ')}</small>` : ''}</span>
+    <span class="lch" aria-hidden="true">${IC.right}</span></button>`;
 }
 /* v2.2: in the library the figure is a still (saves battery while scrolling); tapping it plays the movement.
    The YouTube search link is gone (coach 20-11-2026: leaves the app and needs internet). */
@@ -523,7 +679,7 @@ function exCard(e, inLib) {
   const fig = inLib && ANIMV.has(e.id) ? `<button type="button" class="animbtn" data-act="animplay" aria-label="${t('anim_play')} · ${esc(e.n[L])}" aria-pressed="false">${ANIMV.svg(e.id, 'still')}<span class="playic">${IC.play}</span></button>` : ANIMV.svg(e.id, 'cue');   // v2.3: exercise sheet = option C
   return `<div class="exc">${fig}${ANIMV.isFront(e.id) ? `<small class="muted">${t('front_view')}</small>` : ''}<div class="h"><b>${esc(e.n[L])}</b>${lvlDots(e.lvl)}</div>
     <p class="why">${esc(e.why[L])}</p><ul>${e.cue[L].map(c => `<li>${esc(c)}</li>`).join('')}</ul>
-    <dl class="kv sm"><dt>${t('fault')}</dt><dd>${esc(e.fault[L])}</dd><dt>${t('equipment')}</dt><dd>${e.eq.length ? e.eq.map(x => t('eq_' + x)).join(' / ') : '–'}</dd>${e.avoid.length ? `<dt>${t('not_with')}</dt><dd class="${warn.length ? 'warn' : ''}">${e.avoid.map(a => t('cmp_' + a)).join(', ')}</dd>` : ''}</dl></div>`;
+    <dl class="kv sm"><dt>${t('fault')}</dt><dd>${esc(e.fault[L])}</dd><dt>${t('equipment')}</dt><dd>${e.eq.length ? e.eq.map(x => t('eq_' + x)).join(' / ') : '–'}</dd>${e.avoid.length ? `<dt>${t('not_with')}</dt><dd class="${warn.length ? 'warn' : ''}">${e.avoid.map(a => t('cmp_' + a)).join(', ')}</dd>` : ''}</dl>${(P && P.blocked || []).includes(e.id) ? `<p class="small">${t('unblock_d')}</p><button class="btn quiet" data-act="unblock" data-id="${e.id}">${t('unblock')}</button>` : ''}</div>`;
 }
 function vLibrary() {
   const cats = ['all', 'core', 'hips', 'legs', 'upper', 'stab', 'power', 'mob', 'roll'];
@@ -562,8 +718,8 @@ function vSettings() {
     + sec(t('s_app'), `<label class="check"><input type="checkbox" id="f-voice" data-field="voice" ${D.voice !== false ? 'checked' : ''}><span>${t('voice')}</span></label>
         ${voiceSelect(D)}
         <label class="check"><input type="checkbox" id="f-travel" data-field="travelAlways" ${D.travelAlways ? 'checked' : ''}><span>${t('travel_always')}</span></label>`)
-    + `<div class="stick"><button class="btn wide primary" data-act="savesettings">${t('save')}</button><span class="msg" id="smsg"></span></div>`
     + sec(t('pause'), P.paused ? `<button class="btn" data-act="resume">${t('resume')}</button>` : `<button class="btn quiet" data-act="pause">${t('pause')}</button>`)
+    + restartCard()   // v2.6
     + sec(t('intervals_hdr'), `<p class="small muted">${t('icu_lead')}</p>
         <label class="fld"><span class="lbl">${t('icu_key')}</span><input id="f-icukey" type="password" autocomplete="off" data-field="icuKey" value="${esc(D.icuKey || '')}"></label>
         <label class="fld"><span class="lbl">${t('icu_id')} <small>(${t('optional')})</small></span><input id="f-icuid" data-field="icuId" placeholder="0" value="${esc(D.icuId || '')}"></label>
@@ -576,9 +732,42 @@ function vSettings() {
     + sec(t('backup'), `<p class="small muted">${t('backup_note')}</p>${S.lastBackup ? `<p class="small muted">${t('bk_last', { d: DN.fmtY(S.lastBackup) })}</p>` : ''}
         <div class="row"><button class="btn" data-act="backupfile">${t('bk_file')}</button><button class="btn ghost" data-act="backup">${t('backup')}</button><span class="msg" id="bmsg"></span></div>
         <textarea id="restore" placeholder="${t('restore_ph')}"></textarea><div class="row"><button class="btn quiet" data-act="restore">${t('restore')}</button><label class="btn quiet filebtn">${t('bk_from_file')}<input type="file" id="restorefile" accept=".json,application/json,text/plain" hidden></label></div>
-        ${store.get('prevProfile', null) ? `<button class="btn quiet" data-act="restoreprev">${t('rs_prev', { d: DN.fmtY(store.get('prevAt', today())) })}</button>` : ''}`)
+        ${store.get('prevProfile', null) ? `<button class="btn quiet" data-act="restoreprev">${t('rs_prev', { d: DN.fmtY(store.get('prevAt', today())) })}</button>` : ''}${updCopyBtn()}`)
     + sec(t('reset'), `<button class="btn danger" data-act="reset">${UI.resetArmed ? t('reset_confirm') : t('reset')}</button>`)
-    + sec(t('about'), `<picture class="logo-mid"><source srcset="icons/logo-light.png" media="(prefers-color-scheme: dark)"><img src="icons/logo-dark.png" alt="DynamVic Cycling coach"></picture><p class="small">${t('disclaimer')}</p><p class="small muted">DynamCore · ${t('version')} ${VERSION}</p>${accInfoCard()}`);
+    + sec(t('about'), `<picture class="logo-mid"><source srcset="icons/logo-light.png" media="(prefers-color-scheme: dark)"><img src="icons/logo-dark.png" alt="DynamVic Cycling coach"></picture><p class="small">${t('disclaimer')}</p><p class="small muted">DynamCore · ${t('version')} ${VERSION}</p>${accInfoCard()}`)
+    // v2.3.1: one save bar, sticky above the tab bar, shown only while something is changed (also the Intervals.icu fields below)
+    + `<div class="stickbar savebar" id="savebar" ${settingsDirty() ? '' : 'hidden'}><span>${t('set_unsaved')}</span><button class="btn primary" data-act="savesettings">${t('save')}</button></div>`;
+}
+/* v2.5.0: data copy of before the last update (two taps, like "Alles wissen") */
+function updCopyBtn() {
+  const c = store.get('updCopy', null); if (!c || !c.profile) return '';
+  return `<button class="btn quiet" data-act="restoreupd">${UI.updArmed ? t('upd_copy_q') : t('upd_copy', { d: DN.fmtY(c.at), v: c.from ? ` (v${c.from})` : '' })}</button>`;
+}
+/* v2.3.1: does the settings draft differ from what is saved? (empty text and "not set" count as the same) */
+function settingsDirty() {
+  if (!P || !UI.settingsD) return false;
+  const norm = o => JSON.stringify(o, (k, v) => v === '' || v == null ? undefined : v);
+  return norm(UI.settingsD) !== norm(P);
+}
+function updSaveBar() { const b = $('#savebar'); if (b) b.hidden = !settingsDirty(); }
+function saveSettings() {
+  freezeNow();
+  const D2 = UI.settingsD; if (startLocked()) D2.start = P.start; D2.start = DN.iso(DN.monday(DN.parse(D2.start)));
+  if (+D2.level !== +P.level) { D2.adj = {}; D2.legPlus = 0; }
+  P = clone(D2); saveAll(); document.documentElement.lang = lang(); UI.viewWeek = null;
+}
+/* v2.3.1: leaving Settings (tab bar or back arrow) with unsaved changes asks "Wijzigingen bewaren?" */
+document.addEventListener('click', ev => {
+  if (location.hash !== '#settings' || $('#sheet').open || !settingsDirty()) return;
+  const a = ev.target.closest('nav.tabs a[href^="#"], [data-act="back"]'); if (!a) return;
+  ev.preventDefault(); ev.stopPropagation();
+  UI.leaveTo = a.matches('[data-act="back"]') ? null : a.getAttribute('href');
+  sheet(`<h3>${t('set_leave_q')}</h3><p class="small muted">${t('set_leave_lead')}</p>
+    <div class="sheetact"><div class="row"><button class="btn primary" data-act="leavesave">${t('save')}</button><button class="btn quiet" data-act="leavediscard">${t('set_leave_no')}</button></div></div>`);
+}, true);
+function leaveSettings() {
+  const to = UI.leaveTo; UI.leaveTo = null;
+  if (to) location.hash = to; else if (history.length > 1) history.back(); else location.hash = '#week';
 }
 
 /* ---------- install card ---------- */
@@ -604,7 +793,10 @@ function route() {
   document.querySelectorAll('nav.tabs [data-l]').forEach(s => { s.textContent = t(s.dataset.l); });
 }
 function rerender() { const y = scrollY; route(); scrollTo(0, y); }
-addEventListener('hashchange', () => { UI.resetArmed = false; if (location.hash !== '#settings') UI.settingsD = null; UI.planD = null; route(); scrollTo(0, 0); });
+addEventListener('hashchange', () => {
+  // v2.3.1: leaving the Plan tab with a race date filled in but not added: add it (the page below is still the Plan tab)
+  if (P && $('#race-d') && addRace(P)) toast(t('race_added'));
+  UI.resetArmed = false; UI.updArmed = false; UI.rstArmed = false; if (location.hash !== '#settings') UI.settingsD = null; UI.planD = null; route(); scrollTo(0, 0); });
 
 /* ---------- sheet ---------- */
 function sheet(html) {
@@ -613,7 +805,13 @@ function sheet(html) {
   if (d.showModal) { if (!d.open) d.showModal(); } else d.setAttribute('open', '');
 }
 const closeSheet = () => { const d = $('#sheet'); if (d.open) d.close(); };
-$('#sheet').addEventListener('click', e => { if (e.target === e.currentTarget) closeSheet(); });
+/* v2.3.1: a close by the athlete (✕, backdrop, Esc) goes through userCloseSheet: the sheet of a finished guided session
+   that is not saved yet asks first (done.js doneGuard) instead of throwing the session away */
+function userCloseSheet() { if (typeof doneGuard === 'function' && doneGuard()) return; closeSheet(); }
+$('#sheet').addEventListener('click', e => { if (e.target === e.currentTarget) userCloseSheet(); });
+$('#sheet').addEventListener('cancel', e => { e.preventDefault(); userCloseSheet(); });
+/* v2.3.1: the "stop the session?" sheet: closing it in any way other than a stop choice means "keep training" */
+$('#sheet').addEventListener('close', () => { const a = UI.gAsk; if (!a) return; UI.gAsk = null; if (!a.wasPaused && !$('#guided').hidden && !G.done) { gResume(); render(); } });
 
 /* ---------- copy ---------- */
 async function copyText(text, msgEl, preEl) {
@@ -646,30 +844,134 @@ function speak(text) {
 async function wake() { try { if ('wakeLock' in navigator) G.lock = await navigator.wakeLock.request('screen'); } catch (e) { } }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !$('#guided').hidden) wake(); });
 
-function buildSteps(ses) {
+/* every exercise of the session in order, once per round; ex = its number in the counter "6/18" */
+function sesList(ses) { const all = []; ses.blocks.forEach(b => { for (let r = 0; r < b.rounds; r++) b.items.forEach(it => all.push({ b, r, it, ex: all.length + 1 })); }); return all; }
+/* drop (v2.7) = [[id, from]]: exercises left out from that number on because of pain; the numbering stays */
+function buildSteps(ses, drop = []) {
   const steps = [{ kind: 'ready', dur: 10 }];
-  const all = [];
-  ses.blocks.forEach(b => { for (let r = 0; r < b.rounds; r++) b.items.forEach((it, i) => all.push({ b, r, i, it })); });
+  const all = sesList(ses).filter(x => !drop.some(([id, from]) => x.it.id === id && x.ex >= from));
   all.forEach((x, n) => {
-    const { b, r, i, it } = x, d = it.dose;
+    const { b, r, it } = x, d = it.dose;
     const sides = d.side ? ['L', 'R'] : [null];
     sides.forEach((sd, si) => {
       const timed = d.k === 't' || d.k === 'b';
-      steps.push({ kind: 'work', id: it.id, dose: d, side: sd, timed, dur: d.k === 't' ? d.n : d.k === 'b' ? d.n * 10 : 0, blk: b.k, round: r + 1, rounds: b.rounds, cue: it.cue || null, ex: n + 1 });
+      steps.push({ kind: 'work', id: it.id, dose: d, side: sd, timed, dur: d.k === 't' ? d.n : d.k === 'b' ? d.n * 10 : 0, blk: b.k, round: r + 1, rounds: b.rounds, cue: it.cue || null, ex: x.ex });
       if (sd === 'L') steps.push({ kind: 'switch', dur: timed ? 5 : 3 });
     });
     const nxt = all[n + 1];
     if (!nxt) return;
-    const lastInRound = i === b.items.length - 1;
+    const lastInRound = nxt.r !== r;
     if (b.rest && nxt.b === b) steps.push({ kind: 'rest', dur: lastInRound ? b.roundRest : b.rest, next: nxt.it });
     else steps.push({ kind: 'rest', dur: nxt.b !== b ? 15 : 5, next: nxt.it, short: true });
   });
   return steps;
 }
-function startGuided(r) {
+/* ---------- v2.7.0: what was really done, continue after an interruption, pain (coach 16-12-2026) ----------
+   G.dn = done work steps ("ex" + side): "Klaar", a finished timer, or a timer skipped after at least half of the time.
+   dc:guided = the running session, saved at every step: position, done steps, pain, minutes. Kept until it is saved or thrown away,
+   at most until midnight. Not part of the back-up. */
+const stepKey = s => s.ex + (s.side || '');
+function markStep(how) {
+  const s = G.steps[G.i]; if (!s || s.kind !== 'work') return;
+  const left = s.dur ? (G.paused ? G.left : G.end - Date.now()) : 0;
+  if (how === 'done' || (s.timed && left <= s.dur * 500)) G.dn[stepKey(s)] = 1; else delete G.dn[stepKey(s)];
+}
+/* { d: done, n: total, sk: [[id, times not done]] } */
+function guidedPart(ses, dn) {
+  const all = sesList(ses), sk = {}; let d = 0;
+  all.forEach(x => { if (dn[x.ex] || dn[x.ex + 'L'] || dn[x.ex + 'R']) d++; else sk[x.it.id] = (sk[x.it.id] || 0) + 1; });
+  return { d, n: all.length, sk: Object.entries(sk) };
+}
+const guidedMs = () => Math.max(0, Date.now() - G.t0 - G.pms - (G.paused && G.ps ? Date.now() - G.ps : 0));
+function gsSave(fin) {
+  if (!G.r || (G.done && !fin)) return;
+  const s = G.steps[Math.min(G.i, G.steps.length - 1)], w = s && s.kind === 'work' ? s : G.steps.slice(G.i).find(x => x.kind === 'work');
+  const n = new Date();
+  store.set('guided', { v: 1, d: today(), at: `${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}`, s: G.s, ses: packSes(G.r.ses), ex: w ? w.ex : G.exTotal, side: w && w.side || null, n: G.exTotal,
+    id: w ? w.id : null, dn: G.dn, drop: G.drop, pain: G.pain, sw: G.sw, ms: guidedMs(), ...(fin ? { fin } : {}) });
+}
+const gsClear = () => { try { localStorage.removeItem('dc:guided'); } catch (e) { } };
+/* the saved session, when it can still be continued today; anything else (older day, damaged, already saved, no longer planned) is removed */
+function gsGet() {
+  const g = store.get('guided', null); if (!g) return null;
+  try {
+    const o = x => x && typeof x === 'object' && !Array.isArray(x);
+    if (!P || P.paused != null || !$('#guided').hidden || g.d !== today() || !o(g.s) || !o(g.ses) || !o(g.dn) || !Array.isArray(g.drop) || !Array.isArray(g.pain) || !Array.isArray(g.sw) || !Number.isInteger(g.ex) || !Number.isFinite(g.ms)) throw 0;
+    if (!g.s.routine && isDone(g.s.w, g.s.key)) throw 0;
+    const keep = UI.sess; UI.sess = { ...g.s }; const r = resolveSession(); UI.sess = keep;
+    const ses = r && unpackSes(g.ses, r.ses); if (!ses) throw 0;
+    g.r = { ...r, ses: { ...ses, type: r.ses.type, logged: false } }; return g;
+  } catch (e) { if (g.d !== today() || $('#guided').hidden) gsClear(); return null; }
+}
+function gsCard(g) {
+  const ty = g.s.routine === 'MORN' ? t('type_MORN') : t('type_' + g.r.ses.type);
+  return `<section class="card notice gsc"><h3>${t(g.fin ? 'gs_fin' : 'gs_title')}</h3><p>${g.fin ? t('gs_fin_d', { t: ty, h: g.at }) : t('gs_lead', { t: ty, h: g.at, a: g.ex, b: g.n, x: esc(g.id ? exName(g.id) : '') })}</p>
+    <div class="row">${g.fin ? '' : `<button class="btn primary" data-act="gsgo">${t('gs_go')}</button>`}<button class="btn ${g.fin ? 'primary' : 'quiet'}" data-act="gssave">${t('gs_save')}</button><button class="btn quiet" data-act="gsdrop">${t('gs_drop')}</button></div></section>`;
+}
+function gsLoad(g) {
+  UI.sess = { ...g.s }; G.s = { ...g.s }; G.r = g.r; G.dn = g.dn; G.drop = g.drop; G.pain = g.pain; G.sw = g.sw;
+  G.exTotal = g.n; G.t0 = Date.now() - g.ms; G.pms = 0; G.ps = 0; G.paused = false; G.done = false; G.fin = g.fin || 0;
+}
+/* go to exercise number ex (or the first one after it) with the normal 10 s "Maak je klaar" in front */
+function gotoEx(ex, side) {
+  G.steps = buildSteps(G.r.ses, G.drop);
+  let i = G.steps.findIndex(x => x.kind === 'work' && x.ex === ex && (!side || x.side === side)); if (i < 0) i = G.steps.findIndex(x => x.kind === 'work' && x.ex >= ex);
+  if (i < 0) { G.i = G.steps.length; return false; }
+  if (i > 1) G.steps.splice(i, 0, { kind: 'ready', dur: 10 }); G.i = i > 1 ? i : 0;
+  return true;
+}
+/* tapping Start while the same session was interrupted today: ask first */
+function askStart(r) {
+  const g = r && gsGet(), same = g && !g.fin && JSON.stringify([g.s.w, g.s.key, g.s.routine]) === JSON.stringify([UI.sess.w, UI.sess.key, UI.sess.routine]);
+  if (!same || g.ex < 2) return startGuided(r);
+  sheet(`<h3>${t('gs_title')}</h3><p>${t('gs_at', { a: g.ex, b: g.n, x: esc(g.id ? exName(g.id) : '') })}</p><div class="sheetact"><div class="row"><button class="btn primary" data-act="gsgo">${t('gs_go')}</button><button class="btn quiet" data-act="gsnew">${t('gs_new')}</button></div></div>`);
+}
+/* pain (limit = the 3 out of 10 of the disclaimer): continue, swap for today, or leave out in all rounds still to come */
+function painSheet() {
+  const s = G.steps[G.i]; if (!s || s.kind !== 'work' || G.done) return;
+  UI.gAsk = { wasPaused: G.paused }; gPause(); render();
+  const b = (act, h, d) => `<button class="chip" data-act="${act}"><b>${t(h)}</b><br><small>${t(d)}</small></button>`;
+  sheet(`<h3>${t('pn_title', { x: esc(exName(s.id)) })}</h3><p class="small muted">${t('pn_lead')}</p><div class="chips col pnc">${b('pnok', 'pn_ok', 'pn_ok_d')}${b('pnswap', 'pn_swap', 'pn_swap_d')}${b('pnskip', 'pn_skip', 'pn_skip_d')}</div>
+    <div class="sheetact"><div class="row"><button class="btn quiet" data-act="pnok">${t('pn_none')}</button></div></div>`);
+}
+function painSwapList() {
+  const s = G.steps[G.i], inSes = new Set(G.r.ses.blocks.flatMap(b => b.items.map(i => i.id)));
+  const opts = swapOptions(P, s.id, G.r.ses.level || P.level || 1, G.r.ses.travel).filter(e => !inSes.has(e.id) && !G.pain.includes(e.id));
+  sheet(`<h3>${t('swap_title')}</h3><p class="small muted">${esc(exName(s.id))}</p>${opts.length ? `<div class="swl">${opts.map(e => `<button class="swo" data-act="pnto" data-id="${e.id}"><span>${esc(e.n[lang()])}</span>${lvlDots(e.lvl)}<small>${e.eq.length ? e.eq.map(x => t('eq_' + x)).join(' / ') : ''}</small></button>`).join('')}</div>` : `<p class="muted">${t('swap_none')}</p>`}
+    <div class="sheetact"><div class="row"><button class="btn quiet" data-act="pnskip">${t('pn_skip')}</button></div></div>`);
+}
+/* the alternative gets the dose and cue the planner would give it in this session (today only, nothing is stored in the plan) */
+function swapItem(ses, from, to) {
+  let it = null;
+  try {
+    if (!G.r.routine) {
+      const { plan, slot } = G.r, o = S.weekOv[plan.w] || {}, cur = ses.blocks.flatMap(b => b.items).find(i => i.id === from);
+      const st = { ...S, weekOv: { ...S.weekOv, [plan.w]: { ...o, swaps: { ...(o.swaps || {}), [slot.key]: { ...((o.swaps || {})[slot.key] || {}), [cur.orig]: to } } } } };
+      it = buildSession(P, st, plan, slot).blocks.flatMap(b => b.items).find(i => i.id === to);
+    }
+  } catch (e) { }
+  const nw = it ? { dose: it.dose, cue: it.cue } : { dose: parseDose(EXMAP[to].dose), cue: undefined };
+  return { ...ses, blocks: ses.blocks.map(b => ({ ...b, items: b.items.map(i => i.id === from ? { ...i, id: to, dose: nw.dose, cue: nw.cue } : i) })) };
+}
+function painDo(to) {
+  const s = G.steps[G.i]; if (!s || s.kind !== 'work') return;
+  UI.gAsk = null; closeSheet();
+  if (!G.pain.includes(s.id)) G.pain.push(s.id);
+  let ok;
+  if (to) { G.sw.push([s.id, to]); G.r = { ...G.r, ses: swapItem(G.r.ses, s.id, to) }; ok = gotoEx(s.ex); }
+  else { delete G.dn[stepKey(s)]; G.drop.push([s.id, s.ex]); ok = gotoEx(s.ex + 1); }
+  if (G.paused) { if (G.ps) G.pms += Date.now() - G.ps; G.ps = 0; G.paused = false; }
+  if (!ok) return finishGuided();
+  G.lastBeep = null; enter(false); render();
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && !$('#guided').hidden) gsSave(); });
+
+function startGuided(r, g) {   // g (v2.7) = continue this interrupted session
   try { const AC = window.AudioContext || window.webkitAudioContext; if (AC) { G.ctx = G.ctx || new AC(); G.ctx.resume && G.ctx.resume(); } } catch (e) { }
   beep(1, 0.01);
-  G.r = r; G.steps = buildSteps(r.ses); G.exTotal = G.steps.reduce((m, s) => Math.max(m, s.ex || 0), 0); G.flash = false; G.i = 0; G.paused = false; G.done = false; G.lastBeep = null; G.t0 = Date.now(); G.pms = 0; G.ps = 0;
+  if (g) { gsLoad(g); gotoEx(g.ex, g.side); G.flash = false; G.lastBeep = null; }
+  else { G.r = r; G.s = UI.sess ? { ...UI.sess } : null; G.dn = {}; G.drop = []; G.pain = []; G.sw = []; G.fin = 0;
+    G.steps = buildSteps(r.ses); G.exTotal = G.steps.reduce((m, s) => Math.max(m, s.ex || 0), 0); G.flash = false; G.i = 0; G.paused = false; G.done = false; G.lastBeep = null; G.t0 = Date.now(); G.pms = 0; G.ps = 0; }
   enter(true); render();
   $('#guided').hidden = false; document.body.classList.add('noscroll');
   wake(); clearInterval(G.iv); G.iv = setInterval(tick, 200); tick();
@@ -681,6 +983,7 @@ function stopGuided() {
 function enter(first) {
   const s = G.steps[G.i];
   G.start = Date.now(); G.end = s.dur ? Date.now() + s.dur * 1000 : 0;
+  gsSave();
   if (!first) G.flash = true;   // v2.2: visible cue at every step change (iPhone has no vibration and the silent switch mutes beeps)
   if (s.kind === 'work') {
     const sideTxt = s.side ? ` ${s.side === 'L' ? t('g_left') : t('g_right')}.` : '';
@@ -689,10 +992,10 @@ function enter(first) {
   } else if (s.kind === 'rest') {
     if (!s.short) { speak(`${t('g_rest')}. ${t('g_next')}: ${exName(s.next.id)}`); beep(660, 0.35); buzz([120, 80, 120]); }
   } else if (s.kind === 'switch') { speak(t('g_switch')); }
-  else if (s.kind === 'ready') speak(`${t('g_get_ready')}. ${exName(G.steps[1].id)}`);
+  else if (s.kind === 'ready') speak(`${t('g_get_ready')}. ${exName(G.steps[G.i + 1].id)}`);
 }
-function advance() {
-  G.i++;
+function advance(how = 'done') {   // v2.7: 'skip' = "Sla over"
+  if (how !== 'keep') markStep(how); G.i++;
   if (G.i >= G.steps.length) return finishGuided();
   enter(false); render();
 }
@@ -721,7 +1024,7 @@ function render() {
       ${ANIMV.svg(s.id, 'gfig cue cap', { tight: true, secs: !s.timed })}<div class="num"><span class="big${ANIMV.has(s.id) ? ' sm' : ''}">${s.timed ? left : s.dose.n}</span><span class="unit">${s.timed ? t('sec') : t('reps')}</span></div>
       <div class="exn">${esc(exName(s.id))}</div>${s.cue ? `<div class="cue icue">${esc(t(s.cue))}</div>` : ''}<div class="cue">${esc(e.cue[lang()][0])}</div>
       ${nextWork && nextWork.id !== s.id ? `<div class="nxt">${t('g_upnext')}: ${esc(exName(nextWork.id))}</div>` : ''}`;
-    if (!s.timed) act = `<button class="gdone" data-act="gnext">${t('g_done_btn')}</button>`;   // fixed place, full width, above the bottom bar
+    if (!s.timed) act = `<button class="gdone" data-act="gnext" data-v="done">${t('g_done_btn')}</button>`;   // fixed place, full width, above the bottom bar
   } else {
     const label = s.kind === 'ready' ? t('g_get_ready') : s.kind === 'switch' ? t('g_switch') : t('g_rest');
     const nx = s.kind === 'switch' ? G.steps[G.i + 1] : s.next ? { id: s.next.id } : G.steps[G.i + 1];
@@ -736,7 +1039,7 @@ function render() {
   el.innerHTML = `<div class="gtop">${bar}<div class="gt"><button class="gstopt" data-act="gstop">${IC.x}<span>${t('g_stop')}</span></button><span class="gmeta">${rd ? rd + ' · ' : ''}${esc(t('type_' + G.r.ses.type))}</span><span class="gcount" aria-label="${t('g_count', { a: exN, b: tot })}">${exN}/${tot}</span>
       <button class="gicon" data-act="gvoice" aria-label="${t('g_voice')}">${P.voice === false ? IC.mute : IC.sound}</button></div></div>
     <div class="gmid ${s.kind === 'work' ? 'gm-work' : 'gm-rest'}${G.flash ? ' gin' : ''}">${mid}${restAdj}</div>
-    <div class="gfoot${act ? ' two' : ''}">${act}<div class="gbtns"><button data-act="gback" ${prevWork() < 0 ? 'disabled' : ''}>${IC.left}<span>${t('g_back')}</span></button><button class="main" data-act="gpause">${G.paused ? t('g_resume') : t('g_pause')}</button><button data-act="gnext"><span>${t('g_skip')}</span>${IC.right}</button></div></div>`;
+    <div class="gfoot${act ? ' two' : ''}">${act}<div class="gbtns${s.kind === 'work' ? ' four' : ''}"><button data-act="gback" ${prevWork() < 0 ? 'disabled' : ''}>${IC.left}<span>${t('g_back')}</span></button><button class="main" data-act="gpause">${G.paused ? t('g_resume') : t('g_pause')}</button>${s.kind === 'work' ? `<button class="pn" data-act="gpain">${t('g_pain')}</button>` : ''}<button data-act="gnext" data-v="skip"><span>${t('g_skip')}</span>${IC.right}</button></div></div>`;
   if (G.flash) {
     G.flash = false; const f = document.createElement('div'); f.className = 'gflash'; f.setAttribute('aria-hidden', 'true'); el.appendChild(f);
     setTimeout(() => f.remove(), 700);
@@ -750,14 +1053,24 @@ function upNext(id) {
     <div class="upt"><div class="exn">${esc(exName(id))}</div>${eqIcons(eq, true)}<div class="cue">${esc(e.cue[lang()][0])}</div></div></div></div>`;
 }
 function prevWork() { let j = G.i - 1; if (G.steps[G.i] && G.steps[G.i].kind !== 'work') { while (j >= 0 && G.steps[j].kind !== 'work') j--; } else { while (j >= 0 && G.steps[j].kind !== 'work') j--; } return j; }
-function finishGuided() {
-  G.done = true; clearInterval(G.iv); beep(1320, 0.7); buzz([300, 100, 300]); speak(t('g_finished'));
+/* early (v2.3.1): "Stoppen en bewaren als gedaan" – same sheet with the minutes done so far, no end beeps */
+function finishGuided(early) {
+  if (early) markStep('skip');   // the running timer counts when at least half is done
+  const part = guidedPart(G.r.ses, G.dn), none = !part.d;
+  G.done = true; clearInterval(G.iv); if (!early && !none) { beep(1320, 0.7); buzz([300, 100, 300]); speak(t('g_finished')); }
   if (G.paused && G.ps) G.pms += Date.now() - G.ps;
-  const min = Math.max(1, Math.round((Date.now() - G.t0 - G.pms) / 60000)), r = G.r;
-  stopGuided(); rerender();
+  G.paused = false; const min = Math.max(1, Math.round((Date.now() - G.t0 - G.pms) / 60000)), r = G.r;
+  stopGuided();
+  if (none) { gsClear(); rerender(); toast(t('g_nothing')); return; }   // v2.7: nothing done = nothing to save
+  if (r.routine === 'MORN') { gsClear(); mornSet(true); if (location.hash !== '#routines') location.hash = '#routines'; else rerender(); toast(t('morn_fin')); return; }   // v2.5.0: no RPE sheet
+  gsSave(min); rerender();   // kept until it is saved or thrown away (v2.7)
   // session finished: date, RPE 1–10, actual duration and remark in one sheet (edits an existing log of this slot)
-  openDone({ w: r.routine ? curWeek() : r.plan.w, key: r.routine ? 'R-' + r.routine : r.slot.key, type: r.ses.type, est: r.ses.est, guidedMin: min, routine: r.routine, isNew: !!r.routine, finished: true });
+  openDone({ w: r.routine ? curWeek() : r.plan.w, key: r.routine ? 'R-' + r.routine : r.slot.key, type: r.ses.type, est: r.ses.est, guidedMin: min, routine: r.routine, isNew: !!r.routine, finished: true, early: !!early && !G.fin,
+    ...(part.d < part.n ? { part } : {}), ...(G.pain.length ? { pain: [...G.pain] } : {}), ...(G.sw.length ? { sw: G.sw.map(x => [...x]) } : {}) });
 }
+/* v2.3.1: pause / resume of the guided timer (used by the Pauze button and by the Stop question) */
+function gPause() { if (G.paused) return; G.paused = true; G.ps = Date.now(); const s = G.steps[G.i]; G.left = s.dur ? Math.max(0, G.end - Date.now()) : Date.now() - G.start; try { speechSynthesis.cancel(); } catch (e) { } }
+function gResume() { if (!G.paused) return; G.paused = false; if (G.ps) G.pms += Date.now() - G.ps; G.ps = 0; const s = G.steps[G.i]; if (s.dur) G.end = Date.now() + G.left; else G.start = Date.now() - G.left; }
 
 /* ---------- calendar ---------- */
 function exportIcs(n) {
@@ -823,30 +1136,33 @@ function icuEventFor(plan, s, w) {
 /* One session moved / skipped / un-skipped: update only that planned workout in Intervals.icu.
    Skipped → planned workout deleted. Moved or back on → upserted on its external_id (same workout, new date).
    A session that was never sent and lies outside the period sent so far is left for the next "send plan". */
-async function icuSyncSlot(w, key) {
+async function icuSyncSlot(w, key, quiet) {   // v2.4: quiet = only errors are shown (the caller shows its own message)
   if (!P.icuKey || !String(P.icuKey).trim()) return;
   const ext = icuExtId(w, key), sent = (S.icuSent || {})[ext];
-  const plan = weekPlan(P, S, w), s = plan.slots.find(x => x.key === key); if (!s) return;
-  const dn = plan.monday + s.day, td = today();
+  const plan = weekPlan(P, S, w), s = plan.slots.find(x => x.key === key);
+  const say = m => { if (!quiet) toast(m); };
+  const td = today();
+  if (!s && isDone(w, key)) return;   // a completed session keeps its planned workout (v1.7)
   try {
-    if (s.skipped || isDone(w, key)) {
-      if (!sent || sent.id == null) return;
+    if (!s || s.skipped || isDone(w, key)) {   // v2.4: a session that left the plan (group off, replacement undone) is deleted too
+      if (!sent || sent.id == null || (!s && sent.day != null && sent.day < td)) return;
       await icuFetch(`/events/${sent.id}`, { method: 'DELETE' }); delete S.icuSent[ext]; saveAll();
-      return toast(t('mv_icu_deleted'));
+      return say(t('mv_icu_deleted'));
     }
+    const dn = plan.monday + s.day;
     if (dn < td) return;
-    if (!sent && !(S.icuSentUntil && dn <= S.icuSentUntil)) return toast(t('mv_icu_later'));
+    if (!sent && !(S.icuSentUntil && dn <= S.icuSentUntil)) return say(t('mv_icu_later'));
     const { _day, ...ev } = icuEventFor(plan, s, w);
     const res = await icuFetch('/events/bulk?upsert=true', { method: 'POST', body: JSON.stringify([ev]) });
     const r0 = Array.isArray(res) ? res.find(x => x && x.external_id === ext) : null;
     S.icuSent = S.icuSent || {}; S.icuSent[ext] = { id: r0 ? r0.id : sent && sent.id, day: dn }; saveAll();
-    toast(t('mv_icu_ok', { d: `${dayName(s.day, true)} ${DN.fmt(dn)}` }));
+    say(t('mv_icu_ok', { d: `${dayName(s.day, true)} ${DN.fmt(dn)}` }));
   } catch (e) { toast(icuError(e), true); }
 }
-function toast(msg, bad) {
+function toast(msg, bad, ms) {   // ms (v2.3.1): optional display time for longer messages
   let el = $('#toast'); if (!el) { el = document.createElement('div'); el.id = 'toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
   el.className = 'toast' + (bad ? ' bad' : ''); el.textContent = msg; el.hidden = false;
-  clearTimeout(toast.tm); toast.tm = setTimeout(() => { el.hidden = true; }, bad ? 7000 : 3500);
+  clearTimeout(toast.tm); toast.tm = setTimeout(() => { el.hidden = true; }, ms || (bad ? 7000 : 3500));
 }
 async function icuSend(weeks, quiet) {
   const m = quiet ? null : $('#icumsg'); if (m) { m.className = 'msg'; m.textContent = '…'; }
@@ -881,6 +1197,46 @@ function voiceSelect(D) {
 
 /* ---------- events ---------- */
 function weekOv(w) { return S.weekOv[w] || (S.weekOv[w] = {}); }
+/* v2.4 R1 (coach 03-12-2026): "Ik kan niet" – the group session is off for this week and replaced by one home session of
+   its type on the best day left (engine makeupFor), or by nothing (recovery week, taper, race week, off-season, or no
+   good day left). "Groepssessie toch doen" puts it back. Intervals.icu: group workout deleted, replacement sent (and back). */
+function groupCant(w) {
+  const o = weekOv(w), r = makeupFor(P, S, w, today());
+  o.groupOff = true; o.mk = r.day; o.mkT = r.type;
+  saveAll(); closeSheet(); rerender();
+  const pl = weekPlan(P, S, w);
+  const msg = r.day >= 0 ? t('mk_ok', { t: t('type_' + r.type), d: `${dayName(r.day, true)} ${DN.fmt(pl.monday + r.day)}` })
+    : r.why === 'phase' ? t('mk_none_phase', { ph: pl.rec && pl.phase !== 'race' ? t('recovery_week') : t('phase_' + pl.phase) }) : t('mk_none_day');
+  toast(msg, false, 7000);
+  icuSyncSlot(w, 'GROUP', true).then(() => { if (r.day >= 0) icuSyncSlot(w, mkKey(r.type), true); });
+}
+function groupBack(w) {
+  const o = weekOv(w), k = o.mkT ? mkKey(o.mkT) : null;
+  delete o.groupOff; delete o.mk; delete o.mkT;
+  if (k) ['moves', 'skips', 'dur', 'swaps'].forEach(f => { if (o[f]) delete o[f][k]; });
+  saveAll(); closeSheet(); rerender(); toast(t('mk_undone'));
+  icuSyncSlot(w, 'GROUP', true).then(() => { if (k) icuSyncSlot(w, k, true); });
+}
+const mkDone = w => { const o = S.weekOv[w]; return !!(o && o.mkT && isDone(w, mkKey(o.mkT))); };
+/* v2.3.1: starting mid-week – week 1 starts on its Monday, so the sessions on days before the first day in the app
+   are set to "Overgeslagen" (existing skip): they don't count as missed, in "a van b", the streak or the share card.
+   Runs once, at "Start mijn plan". Returns the day names that were skipped. */
+function preStartSkips() {
+  const td = today(); if (planWeekOf(P, td) !== 1) return [];
+  const pl = weekPlan(P, S, 1), past = pl.slots.filter(s => pl.monday + s.day < td && !s.skipped);
+  if (!past.length) return [];
+  const o = weekOv(1); o.skips = o.skips || {}; past.forEach(s => { o.skips[s.key] = true; });
+  return [...new Set(past.map(s => s.day))].sort((a, b) => a - b).map(d => dayName(d, true));
+}
+/* v2.3.1: a race whose date is filled in but not added yet is added when the athlete moves on
+   (wizard Volgende, leaving the Plan tab), as if "Voeg wedstrijd toe" was tapped. Returns true when a race was added. */
+function addRace(tgt) {
+  const di = $('#race-d'); if (!di || !/^\d{4}-\d{2}-\d{2}$/.test(di.value || '')) return false;
+  const d = di.value, n = $('#race-n') ? $('#race-n').value.trim() : '';
+  if (tgt === P) freezeNow();
+  tgt.races.push({ d, n }); tgt.races.sort((x, y) => x.d.localeCompare(y.d)); if (P && tgt === P) saveAll();
+  di.value = ''; return true;
+}
 document.addEventListener('click', ev => {
   const el = ev.target.closest('[data-act]'); if (!el) return;
   const a = el.dataset.act, D = UI.wz ? UI.wz.d : UI.settingsD;
@@ -889,39 +1245,50 @@ document.addEventListener('click', ev => {
     case 'back': if (history.length > 1) history.back(); else location.hash = '#week'; break;
     case 'fchip': { const tgt = !P ? UI.wz.d : (location.hash === '#plan' ? P : UI.settingsD); setField(tgt, el.dataset.f, el.dataset.v, true); rerender(); break; }
     case 'fset': { const tgt = !P ? UI.wz.d : UI.settingsD; setField(tgt, el.dataset.f, el.dataset.v, false); rerender(); break; }
-    case 'addrace': {
-      const d = $('#race-d').value, n = $('#race-n').value.trim(); if (!d) return;
-      const tgt = !P ? UI.wz.d : (location.hash === '#plan' ? P : UI.settingsD);
-      if (tgt === P) freezeNow();
-      tgt.races.push({ d, n }); tgt.races.sort((x, y) => x.d.localeCompare(y.d)); if (P && tgt === P) saveAll(); rerender(); break;
-    }
+    case 'addrace': { const tgt = !P ? UI.wz.d : (location.hash === '#plan' ? P : UI.settingsD); if (addRace(tgt)) rerender(); break; }
     case 'rmrace': { const tgt = !P ? UI.wz.d : (location.hash === '#plan' ? P : UI.settingsD); if (tgt === P) freezeNow(); tgt.races.splice(+el.dataset.i, 1); if (P && tgt === P) saveAll(); rerender(); break; }
-    case 'wznext': UI.wz.step++; rerender(); scrollTo(0, 0); break;
+    case 'wznext': if ((WZ_STEPS[UI.wz.step].fields || []).includes('races')) addRace(UI.wz.d); UI.wz.step++; rerender(); scrollTo(0, 0); break;
+    case 'wzrestore':   // v2.7: new phone – the same paste/file restore as in Settings (checkBackup, doRestore)
+      sheet(`<h3>${t('wz_restore')}</h3><p class="small muted">${t('wz_restore_d')}</p><label class="btn big wide filebtn">${t('bk_from_file')}<input type="file" id="restorefile" accept=".json,application/json,text/plain" hidden></label>
+        <textarea id="restore" placeholder="${t('restore_ph')}"></textarea><div class="row"><button class="btn quiet" data-act="restore">${t('restore')}</button></div>`);
+      break;
     case 'wzback': UI.wz.step--; rerender(); scrollTo(0, 0); break;
     case 'wzlevel': UI.wz.testMode = el.dataset.v; rerender(); break;
     case 'wzfinish': {
       const d = UI.wz.d; d.start = DN.iso(DN.monday(DN.parse(d.start)));
       if (UI.wz.testMode === 'now') { d.level = levelFromTest(UI.wz.test) || 1; S.tests = [{ w: 1, d: today(), ...UI.wz.test }]; } else d.level = 1;
-      P = d; UI.wz = null; saveAll(); UI.viewWeek = null; location.hash = '#week'; route(); break;
+      S.grpFrom = 1; S.prioFrom = 1; S.legFrom = 1; S.libFrom = 1; S.dataV = Math.max(S.dataV || 0, 6);   // v2.4/v2.6: a new plan uses the new rules from week 1
+      P = d; UI.wz = null; const pre = preStartSkips(); saveAll(); UI.viewWeek = null; location.hash = '#week'; route();
+      if (pre.length) toast(t('prestart', { days: pre.length > 1 ? pre.slice(0, -1).join(', ') + ' ' + t('and') + ' ' + pre[pre.length - 1] : pre[0] }), false, 10000);
+      break;
     }
+    case 'wbeasy': easyRestart(); break;   // v2.6
+    case 'wbnew': doRestart(); break;
+    case 'wbskip': { const b = breakInfo(); if (b) { S.wbSeen = b.last; saveAll(); } rerender(); break; }
+    case 'restart': if (!UI.rstArmed) { UI.rstArmed = true; rerender(); } else { UI.rstArmed = false; doRestart(); } break;
+    case 'rstundo': undoRestart(); break;
+    case 'lightoff': { const o = weekOv(+el.dataset.w); delete o.light; saveAll(); closeSheet(); rerender(); break; }
     case 'wk': UI.viewWeek = Math.max(1, UI.viewWeek + +el.dataset.d); rerender(); break;
     /* v2.2 */
     case 'wzhint': { const c = $('#f-accept'); if (c) { c.scrollIntoView({ block: 'center' }); c.focus({ preventScroll: true }); } break; }
-    case 'todaystart': { UI.sess = { w: +el.dataset.w, key: el.dataset.k }; const r = resolveSession(); if (r) startGuided(r); break; }
+    case 'todaystart': { UI.sess = { w: +el.dataset.w, key: el.dataset.k }; const r = resolveSession(); if (r) askStart(r); break; }
     case 'todaydone': case 'slotdone': {
       closeSheet(); UI.sess = { w: +el.dataset.w, key: el.dataset.k }; const r = resolveSession();
       if (r) openDone({ w: r.plan.w, key: r.slot.key, type: r.ses.type, est: r.ses.est, routine: null, isNew: false }); break;
     }
     case 'slotmenu': slotMenu(+el.dataset.w, el.dataset.k); break;
     case 'weekmenu': {
-      const w = +el.dataset.w, tv = !!weekPlan(P, S, w).travel;
-      sheet(`<h3>${t('week_opts')} · ${t('week_n', { n: w })}</h3><div class="chips col">${chip('travel', `data-w="${w}"`, tv, t('travel_mode'))}</div><p class="small muted">${t('travel_on')}</p>`);
+      const w = +el.dataset.w, pl = weekPlan(P, S, w), tv = !!pl.travel, o = S.weekOv[w] || {};
+      // v2.4: a group session that is off this week can be put back here (also when there is no replacement)
+      const grp = pl.v24 && P.group && P.group.on && o.groupOff && !mkDone(w) ? `<p class="small">${t('grp_off_week')}</p><button class="btn quiet wide" data-act="grpback" data-w="${w}">${t('grp_undo')}</button>` : '';
+      sheet(`<h3>${t('week_opts')} · ${t('week_n', { n: w })}</h3><div class="chips col">${chip('travel', `data-w="${w}"`, tv, t('travel_mode'))}</div><p class="small muted">${t('travel_on')}</p>${grp}${o.light ? `<div class="chips col">${chip('lightoff', `data-w="${w}"`, true, t('back_week'))}</div><p class="small muted">${t('wph_back_d')}</p>` : ''}`);
       break;
     }
     case 'animplay': { const sv = el.querySelector('svg.anim'); if (!sv) break; const on = sv.classList.toggle('still'); el.setAttribute('aria-pressed', String(!on)); el.classList.toggle('on', !on); ANIMV.kick(); break; }
     case 'gow': UI.viewWeek = +el.dataset.w; location.hash = '#week'; break;
     case 'open': UI.sess = { w: +el.dataset.w, key: el.dataset.k }; if (location.hash === '#session') { route(); scrollTo(0, 0); } else location.hash = '#session'; break;
     case 'routine': UI.sess = { routine: el.dataset.r, type: UI.extraType }; location.hash = '#session'; break;
+    case 'morndone': { const on = !mornToday(); mornSet(on); rerender(); toast(t(on ? 'morn_fin' : 'morn_undone')); break; }
     case 'extratype': UI.extraType = el.dataset.v; rerender(); break;
     case 'travel': { const w = +el.dataset.w, o = weekOv(w); o.travel = !(o.travel ?? P.travelAlways); saveAll(); closeSheet(); rerender(); break; }
     case 'togrec': { const w = +el.dataset.w, o = weekOv(w); o.rec = !isRecovery(P, S, w); saveAll(); rerender(); break; }
@@ -949,14 +1316,18 @@ document.addEventListener('click', ev => {
     case 'groupedit': {
       const w = +el.dataset.w, o = weekOv(w); UI.groupW = w;
       const focus = o.groupFocus || P.group.focus;
-      sheet(`<h3>${t('type_GROUP')} · ${t('week_n', { n: w })}</h3><div class="chips">${chip('groupoff', '', !!o.groupOff, t('group_off'))}</div>
+      sheet(`<h3>${t('type_GROUP')} · ${t('week_n', { n: w })}</h3>${isDone(w, 'GROUP') ? '' : `<div class="chips">${chip('groupoff', '', !!o.groupOff, t('group_off'))}</div>`}
         <span class="lbl">${t('group_focus_week')}</span><div class="chips">${OPT.focus.map(v => chip('groupfocus', `data-v="${v}"`, focus.includes(v), t('focus_' + v))).join('')}</div>`);
       break;
     }
-    case 'groupoff': { const o = weekOv(UI.groupW); o.groupOff = !o.groupOff; saveAll(); closeSheet(); rerender(); break; }
+    case 'groupoff': { const w = UI.groupW, o = weekOv(w);
+      if (w >= (Number.isInteger(S.grpFrom) ? S.grpFrom : Infinity)) { if (o.groupOff) groupBack(w); else groupCant(w); break; }   // v2.4: same as "Ik kan niet"
+      o.groupOff = !o.groupOff; saveAll(); closeSheet(); rerender(); break; }
+    case 'grpcant': groupCant(+el.dataset.w); break;
+    case 'grpback': groupBack(+el.dataset.w); break;
     case 'groupfocus': { const o = weekOv(UI.groupW); const f = [...(o.groupFocus || P.group.focus)]; const i = f.indexOf(el.dataset.v); if (i >= 0) f.splice(i, 1); else f.push(el.dataset.v); o.groupFocus = f; saveAll(); el.setAttribute('aria-pressed', String(i < 0)); rerender(); break; }
     case 'gotest': ev.preventDefault(); UI.testW = +el.dataset.w || UI.testW; UI.testOpen = true; if (location.hash === '#progress') rerender(); else location.hash = '#progress'; break;
-    case 'acceptlvl': P.level = S.suggest; P.adj = {}; S.suggest = null; saveAll(); rerender(); break;
+    case 'acceptlvl': P.level = S.suggest; P.adj = {}; P.legPlus = 0; S.suggest = null; saveAll(); rerender(); break;
     case 'declinelvl': S.suggest = null; saveAll(); rerender(); break;
     case 'dur': { const c = UI.sess; if (c.routine) c.dur = +el.dataset.v; else { const o = weekOv(c.w); (o.dur = o.dur || {})[c.key] = +el.dataset.v; saveAll(); } rerender(); break; }
     case 'exinfo': sheet(exCard(EXMAP[el.dataset.id])); break;
@@ -982,19 +1353,38 @@ document.addEventListener('click', ev => {
       saveAll(); closeSheet(); rerender(); break;
     }
     case 'engnow': { if (!UI.engArmed) { UI.engArmed = true; rerender(); } else startEngNow(); break; }
-    case 'guided': { const r = resolveSession(); if (r) startGuided(r); break; }
+    case 'guided': { const r = resolveSession(); if (r) askStart(r); break; }
+    /* v2.7: continue / save / throw away an interrupted session; pain during an exercise */
+    case 'gsgo': { const g = gsGet(); closeSheet(); if (g) startGuided(g.r, g); else rerender(); break; }
+    case 'gsnew': { closeSheet(); gsClear(); const r = resolveSession(); if (r) startGuided(r); break; }
+    case 'gssave': { const g = gsGet(); if (!g) { rerender(); break; } gsLoad(g); G.steps = buildSteps(G.r.ses, G.drop); G.i = G.steps.length; finishGuided(true); break; }
+    case 'gsdrop': gsClear(); rerender(); toast(t('gs_dropped')); break;
+    case 'gpain': painSheet(); break;
+    case 'pnok': closeSheet(); break;   // the sheet's close listener resumes the timer
+    case 'pnswap': painSwapList(); break;
+    case 'pnskip': painDo(null); break;
+    case 'pnto': painDo(el.dataset.id); break;
+    case 'unblock': P.blocked = (P.blocked || []).filter(x => x !== el.dataset.id); if (UI.settingsD) UI.settingsD.blocked = [...P.blocked]; saveAll(); sheet(exCard(EXMAP[el.dataset.id])); toast(t('unblock_ok')); break;
     case 'gback': { const j = prevWork(); if (j < 0) break; if (G.paused) { G.paused = false; if (G.ps) G.pms += Date.now() - G.ps; G.ps = 0; } G.i = j; G.lastBeep = null; enter(false); render(); break; }
     case 'gadj': {
       const d = +el.dataset.v * 1000, s = G.steps[G.i]; if (!s || !s.dur) break;
       if (G.paused) G.left = Math.max(1000, G.left + d); else G.end = Math.max(Date.now() + 1000, G.end + d);
       const left = Math.max(0, Math.ceil(((G.paused ? G.left : G.end - Date.now())) / 1000)); const b = $('#guided .big'); if (b) b.textContent = left; break;
     }
-    case 'gnext': if (G.paused) { G.paused = false; if (G.ps) G.pms += Date.now() - G.ps; G.ps = 0; } advance(); break;
-    case 'gpause':
-      if (G.paused) { G.paused = false; if (G.ps) G.pms += Date.now() - G.ps; G.ps = 0; const s = G.steps[G.i]; if (s.dur) G.end = Date.now() + G.left; else G.start = Date.now() - G.left; }
-      else { G.paused = true; G.ps = Date.now(); const s = G.steps[G.i]; G.left = s.dur ? Math.max(0, G.end - Date.now()) : Date.now() - G.start; try { speechSynthesis.cancel(); } catch (e) { } }
-      render(); break;
-    case 'gstop': stopGuided(); rerender(); break;
+    case 'gnext': markStep(el.dataset.v || 'done');   // before the pause ends: the time left counts
+      if (G.paused) { G.paused = false; if (G.ps) G.pms += Date.now() - G.ps; G.ps = 0; } advance('keep'); break;
+    case 'gpause': if (G.paused) gResume(); else gPause(); render(); break;
+    /* v2.3.1: Stop asks first (the timer pauses): keep training / stop and save as done / stop without saving */
+    case 'gstop': {
+      if (G.done) break;
+      UI.gAsk = { wasPaused: G.paused }; gPause(); render();
+      sheet(`<h3>${t('g_stop_q')}</h3><p class="small muted">${t('g_stop_lead')}</p>
+        <div class="sheetact"><div class="row"><button class="btn primary" data-act="gcont">${t('g_stop_cont')}</button><button class="btn" data-act="gstopsave">${t('g_stop_save')}</button><button class="btn quiet" data-act="gstopquit">${t('g_stop_quit')}</button></div></div>`);
+      break;
+    }
+    case 'gcont': closeSheet(); break;   // the sheet's close listener resumes the timer
+    case 'gstopsave': UI.gAsk = null; closeSheet(); finishGuided(true); break;
+    case 'gstopquit': UI.gAsk = null; closeSheet(); stopGuided(); gsClear(); rerender(); break;
     case 'gvoice': P.voice = P.voice === false; saveAll(); if (P.voice === false) { try { speechSynthesis.cancel(); } catch (e) { } } render(); break;
     case 'markdone': { const r = resolveSession(); if (r) openDone({ w: r.routine ? curWeek() : r.plan.w, key: r.routine ? 'R-' + r.routine : r.slot.key, type: r.ses.type, est: r.ses.est, routine: r.routine, isNew: !!r.routine }); break; }
     case 'grpopen': { const w = +el.dataset.w; if (isDone(w, 'GROUP')) sheet(doneBlock(w, 'GROUP', 'GROUP')); else openDone({ w, key: 'GROUP', type: 'GROUP', est: 60 }); break; }
@@ -1010,12 +1400,9 @@ document.addEventListener('click', ev => {
       else { UI.sw = { f, t0: Date.now() }; rerender(); }
       break;
     }
-    case 'savesettings': {
-      freezeNow();
-      const D2 = UI.settingsD; if (startLocked()) D2.start = P.start; D2.start = DN.iso(DN.monday(DN.parse(D2.start)));
-      if (+D2.level !== +P.level) D2.adj = {};
-      P = clone(D2); saveAll(); document.documentElement.lang = lang(); UI.viewWeek = null; rerender(); const m = $('#smsg'); if (m) m.textContent = t('saved'); break;
-    }
+    case 'savesettings': saveSettings(); rerender(); toast(t('saved')); break;
+    case 'leavesave': saveSettings(); closeSheet(); toast(t('saved')); leaveSettings(); break;
+    case 'leavediscard': UI.settingsD = null; closeSheet(); leaveSettings(); break;
     case 'pause': freezeNow(); P.paused = today(); saveAll(); location.hash = '#week'; break;
     case 'resume': {
       freezeNow(); const from = P.paused, to = today(), wp = planWeekOf(P, from);
@@ -1023,10 +1410,9 @@ document.addEventListener('click', ev => {
       Object.keys(S.weekSnap || {}).forEach(k => { if (+k > wp) delete S.weekSnap[k]; });   // v2.0.1: weeks after the pause start get new dates
       routinesByDate(); freezeNow(); UI.viewWeek = null; UI.settingsD = null; saveAll(); location.hash = '#week'; rerender(); break; }
     case 'backup': case 'backupfile': {
+      UI.updBk = false;
       if (!hasIcuKey()) { doBackup(a, false); break; }
-      UI.bkKind = a;
-      sheet(`<h3>${t('bk_key_title')}</h3><p class="small">${t('bk_key_q')}</p><div class="chips col">${chip('bkkey', 'data-v="0"', false, t('bk_key_no'))}${chip('bkkey', 'data-v="1"', false, t('bk_key_yes'))}</div>`);
-      break;
+      bkKeySheet(a); break;
     }
     case 'bkkey': closeSheet(); doBackup(UI.bkKind, el.dataset.v === '1'); break;
     case 'bklater': S.backupSnooze = today() + 7; saveAll(); rerender(); break;
@@ -1035,7 +1421,7 @@ document.addEventListener('click', ev => {
       const r = checkBackup(o);
       if (!r.ok) { $('#restore').value = ''; $('#restore').placeholder = t(r.why === 'start' ? 'rs_bad_start' : 'restore_bad'); break; }
       UI.restoreCand = r;
-      if (!P) { doRestore(); break; }
+      if (!P) { closeSheet(); UI.wz = null; doRestore(); document.documentElement.lang = lang(); break; }
       sheet(`<h3>${t('rs_q_title')}</h3><p>${t('rs_q', { d: r.at ? DN.fmtY(DN.parse(r.at)) : '?', n: r.profile.name ? ` (${esc(r.profile.name)})` : '' })}</p>
         <div class="sheetact"><div class="row"><button class="btn primary" data-act="restorego">${t('rs_yes')}</button><button class="btn quiet" data-act="closesheet">${t('rs_no')}</button></div></div>`);
       break;
@@ -1048,13 +1434,14 @@ document.addEventListener('click', ev => {
       store.set('prevProfile', curP); store.set('prevState', curS); store.set('prevAt', today());
       UI.settingsD = null; UI.viewWeek = null; location.hash = '#week'; route(); toast(t('rs_prev_done')); break;
     }
+    case 'restoreupd': if (!UI.updArmed) { UI.updArmed = true; rerender(); } else { UI.updArmed = false; restoreUpdCopy(); } break;
     case 'reset':
       if (!UI.resetArmed) { UI.resetArmed = true; rerender(); setTimeout(() => { if (UI.resetArmed) { UI.resetArmed = false; if (location.hash === '#settings') rerender(); } }, 5000); }
-      else { const keepLang = lang(); try { localStorage.removeItem('dc:profile'); localStorage.removeItem('dc:state'); } catch (e) { } P = null; S = { weekOv: {}, logs: [], tests: [], suggest: null }; UI.wz = null; UI.resetArmed = false; UI.settingsD = null; location.hash = '#wizard'; route(); UI.wz.d.lang = keepLang; rerender(); }
+      else { const keepLang = lang(); try { localStorage.removeItem('dc:profile'); localStorage.removeItem('dc:state'); localStorage.removeItem('dc:updCopy'); localStorage.removeItem('dc:guided'); } catch (e) { } P = null; S = { weekOv: {}, logs: [], tests: [], suggest: null }; UI.wz = null; UI.resetArmed = false; UI.settingsD = null; location.hash = '#wizard'; route(); UI.wz.d.lang = keepLang; rerender(); }
       break;
     case 'install': if (deferredInstall) { deferredInstall.prompt(); deferredInstall.userChoice.finally(() => { deferredInstall = null; rerender(); }); } break;
     case 'hideinstall': S.hideInstall = true; saveAll(); rerender(); break;
-    case 'closesheet': closeSheet(); break;
+    case 'closesheet': userCloseSheet(); break;
   }
 });
 function alertCard(m) { sheet(`<p>${esc(m)}</p>`); }
@@ -1063,16 +1450,21 @@ document.addEventListener('input', ev => {
   const tg = ev.target;
   if (tg.id === 'libq') { UI.libQ = tg.value; $('#liblist').innerHTML = libList(); return; }
   if (tg.id === 'libmine') { UI.libMine = tg.checked; $('#liblist').innerHTML = libList(); return; }
+  // v2.3.1: a race date is filled in → the add button names it, so it is clear the race is not in the list yet
+  if (tg.id === 'race-d') { const b = $('[data-act="addrace"] span'); if (b) b.textContent = /^\d{4}-\d{2}-\d{2}$/.test(tg.value) ? t('race_add_d', { d: DN.fmtY(DN.parse(tg.value)) }) : t('wz_add_race'); return; }
   if (tg.dataset.field) {
     const D = !P ? UI.wz.d : UI.settingsD; if (!D) return;
     const k = tg.dataset.field; D[k] = tg.type === 'checkbox' ? tg.checked : tg.value;
     if (k === 'accepted') rerender();
+    if (P) updSaveBar();
     return;
   }
-  if (tg.dataset.lph && UI.settingsD) { const v = parseInt(tg.value, 10); UI.settingsD.loadPerHour = UI.settingsD.loadPerHour || {}; if (v > 0) UI.settingsD.loadPerHour[tg.dataset.lph] = v; else delete UI.settingsD.loadPerHour[tg.dataset.lph]; return; }
+  if (tg.dataset.lph && UI.settingsD) { const v = parseInt(tg.value, 10); UI.settingsD.loadPerHour = UI.settingsD.loadPerHour || {}; if (v > 0) UI.settingsD.loadPerHour[tg.dataset.lph] = v; else delete UI.settingsD.loadPerHour[tg.dataset.lph]; updSaveBar(); return; }
   if (tg.dataset.tk) {
     const key = tg.dataset.tk; const raw = tg.value.replace(',', '.').replace(/[^0-9.\-+]/g, '');
-    const val = raw === '' || isNaN(parseFloat(raw)) ? null : Math.round(parseFloat(raw) * 10) / 10;
+    // v2.3.1: time tests (T1, T4, T5) also accept minutes:seconds, e.g. 1:30 → 90 s (was read as 130)
+    const ms = /^(T1|T4|T5)/.test(key) && /^\s*(\d{1,2})\s*:\s*(\d{1,2})\s*$/.exec(tg.value);
+    const val = ms ? +ms[1] * 60 + +ms[2] : raw === '' || isNaN(parseFloat(raw)) ? null : Math.round(parseFloat(raw) * 10) / 10;
     if (!P) { if (val == null) delete UI.wz.test[key]; else UI.wz.test[key] = val; const btn = $('[data-act="wznext"]'); if (btn) btn.disabled = !levelFromTest(UI.wz.test); return; }
     let rec = S.tests.find(x => x.w === UI.testW); if (!rec) { rec = { w: UI.testW, d: today() }; S.tests.push(rec); }
     if (val == null) delete rec[key]; else rec[key] = val;
@@ -1084,7 +1476,8 @@ document.addEventListener('input', ev => {
 });
 /* v2.2: remember whether the test form is open (a re-render keeps it as the athlete left it) */
 document.addEventListener('toggle', ev => { if (ev.target && ev.target.id === 'testd') UI.testOpen = ev.target.open; }, true);
-document.addEventListener('change', ev => { if (ev.target.dataset && ev.target.dataset.tk && !P) rerender(); if (ev.target.dataset && ev.target.dataset.tk && P && location.hash === '#progress') rerender(); });
+document.addEventListener('change', ev => { if (ev.target.id === 'f-start') rerender();   // v2.3.1: show the "week 1 starts on Monday …" hint
+  if (ev.target.dataset && ev.target.dataset.tk && !P) rerender(); if (ev.target.dataset && ev.target.dataset.tk && P && location.hash === '#progress') rerender(); });
 
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; if ((location.hash || '#week') === '#week') rerender(); });
 if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => { }); });
@@ -1095,6 +1488,10 @@ setInterval(() => { if (UI.sw) { const s = Math.round((Date.now() - UI.sw.t0) / 
 /* v2.0: the Intervals.icu key is only in the back-up when the athlete chooses so (asked each time) */
 const hasIcuKey = () => !!(P && P.icuKey && String(P.icuKey).trim());
 const backupJson = withKey => { const pr = clone(P); if (!withKey) { delete pr.icuKey; } return JSON.stringify({ app: 'dynamcore', v: 2, at: DN.iso(today()), profile: pr, state: S }); };
+function bkKeySheet(kind) {
+  UI.bkKind = kind;
+  sheet(`<h3>${t('bk_key_title')}</h3><p class="small">${t('bk_key_q')}</p><div class="chips col">${chip('bkkey', 'data-v="0"', false, t('bk_key_no'))}${chip('bkkey', 'data-v="1"', false, t('bk_key_yes'))}</div>`);
+}
 function doBackup(kind, withKey) {
   if (kind === 'backupfile') return backupFile($('#bmsg'), withKey);
   S.lastBackup = today(); saveAll(); const data = backupJson(withKey); copyText(data, $('#bmsg'), null); const r = $('#restore'); if (r) r.value = data;
@@ -1122,6 +1519,9 @@ function checkBackup(o) {
   fix('icsTime', typeof p.icsTime === 'string' && /^\d{2}:\d{2}$/.test(p.icsTime), def.icsTime);
   fix('level', [1, 2, 3].includes(+p.level), 1);
   fix('adj', p.adj && typeof p.adj === 'object', {});
+  // v2.6: restart weeks and the extra "te licht" steps
+  if (p.restarts !== undefined) { const a = Array.isArray(p.restarts) ? p.restarts : [null], g = a.filter(x => Number.isInteger(x) && x >= 1); fixed += a.length - g.length; p.restarts = g; }
+  if (p.legPlus !== undefined && !(Number.isInteger(p.legPlus) && p.legPlus >= 0 && p.legPlus <= LEG_PLUS_MAX)) { p.legPlus = 0; fixed++; }
   // v2.0.1: pauses are { from, to } (day numbers); keep the valid ones, drop only the damaged ones
   if (p.pauses !== undefined) { const ok = Array.isArray(p.pauses) ? p.pauses.filter(x => x && Number.isFinite(x.from) && Number.isFinite(x.to) && x.to > x.from).map(x => ({ from: x.from, to: x.to })) : [];
     fixed += (Array.isArray(p.pauses) ? p.pauses.length : 1) - ok.length; p.pauses = ok; }
@@ -1131,9 +1531,23 @@ function checkBackup(o) {
   if (!Array.isArray(st.logs)) { st.logs = []; fixed++; }
   const nl = st.logs.length; st.logs = st.logs.filter(l => l && Number.isFinite(l.w) && typeof l.key === 'string' && typeof l.type === 'string' && Number.isFinite(l.d)); fixed += nl - st.logs.length;
   if (!Array.isArray(st.tests)) { st.tests = []; fixed++; }
+  // v2.5.0: days with a morning stretch (day numbers)
+  if (st.morn !== undefined) { const a = Array.isArray(st.morn) ? st.morn : [], g = a.filter(Number.isInteger); if (!Array.isArray(st.morn) || g.length !== a.length) fixed++; st.morn = g; }
   // v2.1: first week of the new builder, swaps kept per block, exercises stored with a completed session
   if (st.engFrom !== undefined && !(Number.isInteger(st.engFrom) && st.engFrom >= 1)) { delete st.engFrom; fixed++; }
+  // v2.4: first weeks of the new group rules / base-phase order; replacement day + type per week
+  if (st.rstUndo !== undefined && !(st.rstUndo && Number.isInteger(st.rstUndo.w) && Number.isInteger(st.rstUndo.legFrom) && Number.isInteger(st.rstUndo.libFrom))) { delete st.rstUndo; fixed++; }
+  ['grpFrom', 'prioFrom', 'legFrom', 'libFrom'].forEach(k => { if (st[k] !== undefined && !(Number.isInteger(st[k]) && st[k] >= 1)) { delete st[k]; fixed++; } });
+  Object.values(st.weekOv).forEach(o => { if (!o || typeof o !== 'object' || (o.mk === undefined && o.mkT === undefined)) return;
+    if (!(Number.isInteger(o.mk) && o.mk >= -1 && o.mk <= 6 && ['LEG', 'CORE', 'MOB'].includes(o.mkT))) { delete o.mk; delete o.mkT; fixed++; } });
   if (st.blkSwaps !== undefined && !(st.blkSwaps && typeof st.blkSwaps === 'object' && !Array.isArray(st.blkSwaps))) { st.blkSwaps = {}; fixed++; }
+  // v2.7: part (what was done), pain, swapped exercises
+  const ids = a => Array.isArray(a) && a.every(x => typeof x === 'string'), pr = a => Array.isArray(a) && a.every(x => Array.isArray(x) && x.length === 2 && typeof x[0] === 'string');
+  st.logs.forEach(l => {
+    if (l.part !== undefined && !(l.part && Number.isInteger(l.part.d) && Number.isInteger(l.part.n) && l.part.d >= 0 && l.part.n > 0 && l.part.d <= l.part.n && pr(l.part.sk))) { delete l.part; fixed++; }
+    if (l.pain !== undefined && !ids(l.pain)) { delete l.pain; fixed++; }
+    if (l.sw !== undefined && !(pr(l.sw) && l.sw.every(x => typeof x[1] === 'string'))) { delete l.sw; fixed++; }
+  });
   st.logs.forEach(l => { if (l.ses !== undefined && !(l.ses && Array.isArray(l.ses.blocks))) { delete l.ses; fixed++; } });
   // v2.0.1: frozen weeks: keep the valid ones; a damaged week is dropped and simply follows the settings again
   if (st.weekSnap !== undefined) { const ws = st.weekSnap && typeof st.weekSnap === 'object' && !Array.isArray(st.weekSnap) ? st.weekSnap : {};
@@ -1145,6 +1559,7 @@ function doRestore() {
   if (P) { store.set('prevProfile', P); store.set('prevState', S); store.set('prevAt', today()); }
   const keepKey = P && P.icuKey && !r.profile.icuKey ? { icuKey: P.icuKey, icuId: P.icuId || '' } : {};   // back-up without key: keep the key already on this phone
   P = Object.assign(r.profile, keepKey); S = Object.assign({ weekOv: {}, logs: [], tests: [] }, r.state);
+  gsClear();   // v2.7: an interrupted session belongs to the data that is being replaced
   migrateData(); saveAll(); freezeNow(); UI.restoreCand = null; UI.settingsD = null; UI.viewWeek = null; location.hash = '#week'; route();
   toast(r.fixed ? t(r.fixed === 1 ? 'rs_fixed1' : 'rs_fixed', { n: r.fixed }) : t('rs_done'));
 }
@@ -1154,10 +1569,10 @@ async function backupFile(msgEl, withKey) {
   const blob = new Blob([backupJson(withKey)], { type: 'application/json' });
   try {
     const file = new File([blob], name, { type: 'application/json' });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'DynamCore back-up' }); if (msgEl) msgEl.textContent = t('bk_done'); rerenderSoon(); return; }
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'DynamCore back-up' }); if (msgEl) msgEl.textContent = t('bk_done'); updBackupDone(); rerenderSoon(); return; }
   } catch (e) { if (e && e.name === 'AbortError') return; }
   const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 4000); if (msgEl) msgEl.textContent = t('bk_done'); rerenderSoon();
+  setTimeout(() => URL.revokeObjectURL(url), 4000); if (msgEl) msgEl.textContent = t('bk_done'); updBackupDone(); rerenderSoon();
 }
 function rerenderSoon() { setTimeout(() => { if (!$('#sheet').open) rerender(); }, 600); }
 function backupReminder() {
@@ -1174,13 +1589,36 @@ document.addEventListener('change', ev => {
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { }); } catch (e) { }
 
 /* ---------- 1. new version available → banner with reload ---------- */
+/* v2.5.0 (coach 16-12-2026): the bar is part of the page (it pushes the page down) instead of lying over the settings button,
+   it stays behind the guided mode, and offers "Eerst back-up" and "Later" (the update then comes with the next start). */
 function showUpdateBanner() {
   if ($('#updbar')) return;
   const el = document.createElement('div'); el.id = 'updbar'; el.className = 'updbar'; el.setAttribute('role', 'status');
-  el.innerHTML = `<span>${t('upd_new')}</span><button class="btn" data-act="updreload">${t('upd_reload')}</button>`;
-  document.body.appendChild(el);
+  el.innerHTML = `<span id="updtxt">${t('upd_new')}</span><div class="updb"><button class="btn" data-act="updreload">${t('upd_reload')}</button>${P ? `<button class="btn line" data-act="updbackup">${t('upd_backup')}</button>` : ''}<button class="btn line" data-act="updlater">${t('upd_later')}</button></div>`;
+  const y = scrollY; document.body.prepend(el);
+  if (y > 0) scrollTo(0, y + el.offsetHeight);   // keep the page where it was while the athlete is reading
 }
-document.addEventListener('click', ev => { if (ev.target.closest('[data-act="updreload"]')) location.reload(); });
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('[data-act^="upd"]'); if (!b) return;
+  const a = b.dataset.act;
+  if (a === 'updreload') location.reload();
+  if (a === 'updlater') { const el = $('#updbar'); if (el) el.remove(); toast(t('upd_later_d')); }
+  if (a === 'updbackup') { UI.updBk = true; if (hasIcuKey()) bkKeySheet('backupfile'); else doBackup('backupfile', false); }
+});
+/* after a back-up from the bar: say so in the bar, so "Nu laden" is the logical next tap */
+function updBackupDone() { if (!UI.updBk) return; UI.updBk = false; const s = $('#updtxt'); if (s) s.textContent = t('upd_bk_ok'); }
+/* v2.5.0: the first start of a new version keeps a copy of the data as the previous version left it (before any migration).
+   Settings › back-up shows "Gegevens van vóór de update terugzetten". One copy: the one of the last update. */
+function updCopy() {
+  const seen = store.get('seenVersion', null); if (!P || seen === VERSION) return;
+  store.set('updCopy', { at: today(), from: seen || '', profile: store.get('profile', null), state: store.get('state', null) });
+}
+function restoreUpdCopy() {
+  const c = store.get('updCopy', null); if (!c || !c.profile) return;
+  store.set('prevProfile', P); store.set('prevState', S); store.set('prevAt', today());
+  P = c.profile; S = Object.assign({ weekOv: {}, logs: [], tests: [] }, c.state || {});
+  migrateData(); saveAll(); freezeNow(); UI.settingsD = null; UI.viewWeek = null; location.hash = '#week'; route(); toast(t('rs_prev_done'));
+}
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   const hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) showUpdateBanner(); });
@@ -1188,20 +1626,28 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
   setInterval(checkUpdate, 30 * 60 * 1000);
 }
+/* v2.3.1: the banner only shows when the update arrives while the app is open. After an update in the background the
+   athlete is told once at the next start. An existing athlete without 'seenVersion' (versions before 2.3.1) counts as updated. */
+function updatedNotice() {
+  const seen = store.get('seenVersion', null);
+  if (P && seen !== VERSION) toast(t('upd_done', { v: VERSION }));
+  store.set('seenVersion', VERSION);
+}
 
 /* ---------- 3. send the plan to Intervals.icu automatically, once a week ---------- */
 async function icuAutoPlan() {
   if (!P || !P.icuKey || !String(P.icuKey).trim() || P.icuPlanAuto === false || P.paused) return;
   const td = today(), cw = curWeek();
   if (S.icuAutoTry === td) return;                                   // max. one attempt per day
-  if (S.icuAutoAt && td - S.icuAutoAt < 7 && S.icuAutoWeek === cw) return;
+  if (!S.icuResend && S.icuAutoAt && td - S.icuAutoAt < 7 && S.icuAutoWeek === cw) return;   // v2.4: icuResend = once after the update
   S.icuAutoTry = td; saveAll();
   const r = await icuSend(4, true);
-  if (r && r.ok) { S.icuAutoAt = td; S.icuAutoWeek = cw; saveAll(); if (r.n || r.del) toast(t('icu_auto_plan_ok', { n: r.n })); }
+  if (r && r.ok) { S.icuAutoAt = td; S.icuAutoWeek = cw; delete S.icuResend; saveAll(); if (r.n || r.del) toast(t('icu_auto_plan_ok', { n: r.n })); }
   else if (r) toast(t('icu_auto_plan_err') + ' ' + r.err, true);
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ACT.state === 'ok') icuAutoPlan(); });
 
+updCopy();   // v2.5.0: before anything of the new version touches the data
 migrateData(); try { localStorage.setItem('dc:state', JSON.stringify(S)); if (P) localStorage.setItem('dc:profile', JSON.stringify(P)); } catch (e) { }
 freezeNow();
-checkActivation().then(() => { importChallengeFromUrl(); route(); setTimeout(() => { icuCleanup().finally(icuAutoPlan); }, 1500); });
+checkActivation().then(() => { importChallengeFromUrl(); route(); updatedNotice(); setTimeout(() => { icuCleanup().finally(icuAutoPlan); }, 1500); });

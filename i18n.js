@@ -12,7 +12,7 @@ const I18N = {
     blk_wu: 'Opwarming', blk_main: 'Kern', blk_cd: 'Afkoelen', blk_roll: 'Losrollen', blk_mob: 'Mobiliteit', blk_stab: 'Stabiliteit', blk_act: 'Activatie', blk_rec: 'Herstel',
     eq_roller: 'Foamroller', eq_ball: 'Tennis-/lacrossebal', eq_miniband: 'Minibands', eq_band: 'Lange weerstandsband', eq_db: 'Dumbbells', eq_kb: 'Kettlebell', eq_swiss: 'Fitbal', eq_bench: 'Bank / step', eq_gym: 'Volledige fitness',
     eq_none_note: 'Een mat, handdoek, stoel en deur heb je altijd nodig en zijn standaard voorzien.',
-    cmp_back: 'Gevoelige onderrug', cmp_knee: 'Kniepijn', cmp_shoulder: 'Schouder', cmp_neck: 'Nek', cmp_hip: 'Heup / lies',
+    cmp_back: 'Gevoelige onderrug', cmp_knee: 'Kniepijn', cmp_shoulder: 'Schouder', cmp_elbow: 'Elleboog',cmp_neck: 'Nek', cmp_hip: 'Heup / lies',
     rider_road: 'Weg / granfondo', rider_crit: 'Criterium', rider_gravel: 'Gravel', rider_mtb: 'MTB', rider_tri: 'Triatlon',
     focus_strength: 'Kracht', focus_legs: 'Benen', focus_core: 'Romp', focus_mobility: 'Mobiliteit', focus_back: 'Rug',
     cat_all: 'Alles', cat_core: 'Romp', cat_hips: 'Heupen', cat_legs: 'Benen', cat_upper: 'Bovenlijf', cat_stab: 'Stabiliteit', cat_mob: 'Mobiliteit', cat_roll: 'Losrollen', cat_power: 'Power',
@@ -23,7 +23,7 @@ const I18N = {
     dn_linked: 'Gekoppeld aan Intervals.icu (laatst verstuurd {d})', dn_linked_watch: '· horloge-activiteit', dn_edit_btn: 'Bewerk', dn_send: 'Stuur naar Intervals.icu', dn_resend: 'Opnieuw sturen',
     dn_undo_q: 'Deze sessie staat ook in Intervals.icu. Daar ook verwijderen? (Bij een horloge-activiteit worden alleen RPE en opmerking weggehaald, de activiteit zelf blijft.)', dn_undo_yes: 'Ja, ook in Intervals.icu', dn_undo_no: 'Nee, alleen in de app', dn_deleted: 'Verwijderd in Intervals.icu.',
     icu_auto: 'Voltooide sessies automatisch naar Intervals.icu sturen', icu_auto_note: 'Zoekt eerst een krachtactiviteit van je horloge op die dag en voegt daar RPE en opmerking aan toe. Geen gevonden? Dan maakt de app een voltooide activiteit aan.',
-    upd_new: 'Er is een nieuwe versie van DynamCore.', upd_reload: 'Nu laden',
+    upd_new: 'Er is een nieuwe versie van DynamCore.', upd_reload: 'Nu laden', upd_done: 'DynamCore is bijgewerkt naar versie {v}.',
     icu_plan_auto: 'Plan elke week automatisch naar Intervals.icu sturen (volgende 4 weken)', icu_auto_plan_ok: 'Intervals.icu-kalender bijgewerkt ({n} sessies).', icu_auto_plan_err: 'Plan niet automatisch verstuurd naar Intervals.icu:',
     bk_file: 'Back-up bewaren als bestand', bk_from_file: 'Herstel uit bestand', bk_done: 'Back-up gemaakt.', bk_last: 'Laatste back-up: {d}', bk_rem_title: 'Tijd voor een back-up.', bk_rem_last: 'Je laatste back-up is van {d}. Je gegevens staan alleen op deze telefoon.', bk_rem_never: 'Je hebt nog geen back-up. Je gegevens staan alleen op deze telefoon.', bk_later: 'Later',
     g_back: 'Vorige',
@@ -49,6 +49,11 @@ const I18N = {
     status_done: 'Gedaan', status_missed: 'Gemist', status_skipped: 'Overgeslagen', status_today: 'Vandaag',
     move: 'Verplaats', move_to: 'Verplaats naar', undo_skip: 'Toch doen', mark_done: 'Markeer als gedaan',
     group_edit: 'Aanpassen deze week', group_off: 'Geen groepssessie deze week', group_on: 'Groepssessie gaat door', group_focus_week: 'Inhoud deze week',
+    grp_cant: 'Ik kan niet – vervang door thuissessie', grp_cant_short: 'Ik kan niet', grp_skip: 'Overslaan (geen vervanging)', grp_undo: 'Groepssessie toch doen',
+    grp_off_week: 'De groepssessie staat uit deze week.', mk_tag: 'Vervangt de groepssessie', mk_undone: 'De groepssessie staat terug in je week.',
+    mk_ok: 'Groepssessie vervangen door {t} op {d}.',
+    mk_none_day: 'Groepssessie uit deze week. Er is geen goede dag meer voor een vervangsessie – geen probleem, volgende week gewoon verder.',
+    mk_none_phase: 'Groepssessie uit deze week. {ph}: geen vervangsessie nodig, wat minder belasting is nu net goed.',
     dropped_warn: '{n} sessie(s) passen niet: te weinig vrije dagen. Voeg dagen toe in Instellingen.',
     test_due: 'Testweek: begin de sessie van {d} met de test.', go_test: 'Naar de test',
     suggest_level: 'Je test wijst op niveau {l} ({name}). Wil je overschakelen?', accept: 'Overschakelen', decline: 'Niet nu',
@@ -84,7 +89,7 @@ const I18N = {
     // progress
     progress_title: 'Vooruitgang', cur_level: 'Huidig niveau', adj_now: 'Bijsturing door RPE', new_test: 'Testresultaten week {n}', test_saved: 'Bewaard. Niveau volgens test: {l}.', test_hint: 'Stopwatch: tik op ⏱ om te starten en opnieuw om te stoppen.',
     t1: 'Eenbenig staan, ogen dicht', t2: 'Vingertoppen–vloer (cm, + voorbij de tenen)', t3: 'Eenbenige bilbrug (herhalingen)', t4: 'Plank op onderarmen', t5: 'Zijplank',
-    t1s: 'Stop als de voet de grond raakt of je grijpt (max 60 s)', t3s: 'Tempo 1 s op, 1 s neer; stop bij vormverlies (max 30)', t4s: 'Stop als de heupen zakken (max 3:00)', t5s: 'Stop als de heup zakt (max 2:00)', t2s: 'Staand, benen gestrekt; laagste punt 2 s vast. Telt niet mee voor je niveau.',
+    t1s: 'Stop als de voet de grond raakt of je grijpt (max 60 s)', t3s: 'Tempo 1 s op, 1 s neer; stop bij vormverlies (max 30)', t4s: 'Stop als de heupen zakken (max 180 s)', t5s: 'Stop als de heup zakt (max 120 s)', t2s: 'Staand, benen gestrekt; laagste punt 2 s vast. Telt niet mee voor je niveau.',
     left: 'Links', right: 'Rechts', rpe_log: 'Laatste sessies', no_logs: 'Nog geen sessies gelogd.', weeks_done: 'Afgewerkte sessies per week', streak: 'Reeks: {n} volledige weken op rij',
     // library
     lib_title: 'Oefeningen', search: 'Zoek op naam of code', only_mine: 'Alleen met mijn materiaal',
@@ -134,7 +139,17 @@ const I18N = {
     /* v2.3: singular forms (used when the count is 1) */
     done_prog: 'Sessie {a} van {b} gedaan deze week.',
     streak_1: 'Reeks: 1 volledige week op rij',card_streak_1: 'volledige week op rij', card_total_1: 'sessie totaal',
-    kind_sessions_1: 'sessie', kind_minutes_1: 'minuut', kind_weeks_1: 'volledige week', kind_type_1: '{t}-sessie'
+    kind_sessions_1: 'sessie', kind_minutes_1: 'minuut', kind_weeks_1: 'volledige week', kind_type_1: '{t}-sessie',
+    /* v2.3.1: unsaved session, stop question, settings save bar, mid-week start, pending race */
+    dn_unsaved: 'Je sessie is nog niet bewaard. Kies een RPE en tik op Bewaar.', dn_discard: 'Niet bewaren',
+    g_stop_q: 'Sessie stoppen?', g_stop_lead: 'De timer staat op pauze.', g_stop_cont: 'Verder trainen', g_stop_save: 'Stoppen en bewaren als gedaan', g_stop_quit: 'Stoppen zonder bewaren', g_stopped: 'Vroeger gestopt',
+    set_unsaved: 'Niet bewaarde wijzigingen', set_leave_q: 'Wijzigingen bewaren?', set_leave_lead: 'Je hebt instellingen gewijzigd maar nog niet bewaard.', set_leave_no: 'Niet bewaren',
+    start_hint: 'Week 1 begint op maandag {d}.', start_hint_past: 'Week 1 begint op maandag {d}. Sessies vóór vandaag tellen niet mee.',
+    prestart: 'Je plan start vandaag. De sessies van {days} vielen ervoor: ze staan op "Overgeslagen" en tellen niet mee.',
+    race_add_d: 'Voeg {d} toe', race_added: 'Wedstrijd toegevoegd.', and: 'en',
+    /* v2.3.2 */
+    plan_done: '{a} van {b} gedaan', rec_short: 'Herstel', lib_noeq: 'zonder materiaal', chart_one: 'Test week {n} · de grafiek verschijnt na je tweede test.',
+    round_rest: '{n} s tussen rondes', dn_dur_check: 'Klopt dit? Gepland was ±{n} min.', share_code_note: 'code voor de ranking van de coach'
   },
   en: {
     days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
@@ -147,7 +162,7 @@ const I18N = {
     blk_wu: 'Warm-up', blk_main: 'Main set', blk_cd: 'Cool-down', blk_roll: 'Release', blk_mob: 'Mobility', blk_stab: 'Stability', blk_act: 'Activation', blk_rec: 'Recovery',
     eq_roller: 'Foam roller', eq_ball: 'Tennis/lacrosse ball', eq_miniband: 'Mini bands', eq_band: 'Long resistance band', eq_db: 'Dumbbells', eq_kb: 'Kettlebell', eq_swiss: 'Stability ball', eq_bench: 'Bench / step', eq_gym: 'Full gym',
     eq_none_note: 'A mat, towel, chair and door are always assumed.',
-    cmp_back: 'Sensitive lower back', cmp_knee: 'Knee pain', cmp_shoulder: 'Shoulder', cmp_neck: 'Neck', cmp_hip: 'Hip / groin',
+    cmp_back: 'Sensitive lower back', cmp_knee: 'Knee pain', cmp_shoulder: 'Shoulder', cmp_elbow: 'Elbow',cmp_neck: 'Neck', cmp_hip: 'Hip / groin',
     rider_road: 'Road / gran fondo', rider_crit: 'Criterium', rider_gravel: 'Gravel', rider_mtb: 'MTB', rider_tri: 'Triathlon',
     focus_strength: 'Strength', focus_legs: 'Legs', focus_core: 'Core', focus_mobility: 'Mobility', focus_back: 'Back',
     cat_all: 'All', cat_core: 'Core', cat_hips: 'Hips', cat_legs: 'Legs', cat_upper: 'Upper body', cat_stab: 'Stability', cat_mob: 'Mobility', cat_roll: 'Release', cat_power: 'Power',
@@ -158,7 +173,7 @@ const I18N = {
     dn_linked: 'Linked to Intervals.icu (last sent {d})', dn_linked_watch: '· watch activity', dn_edit_btn: 'Edit', dn_send: 'Send to Intervals.icu', dn_resend: 'Send again',
     dn_undo_q: 'This session is also in Intervals.icu. Delete it there too? (For a watch activity only the RPE and remark are removed; the activity itself stays.)', dn_undo_yes: 'Yes, also in Intervals.icu', dn_undo_no: 'No, only in the app', dn_deleted: 'Deleted in Intervals.icu.',
     icu_auto: 'Send completed sessions to Intervals.icu automatically', icu_auto_note: 'First looks for a strength activity from your watch on that day and adds the RPE and remark to it. None found? Then the app creates a completed activity.',
-    upd_new: 'A new version of DynamCore is available.', upd_reload: 'Load now',
+    upd_new: 'A new version of DynamCore is available.', upd_reload: 'Load now', upd_done: 'DynamCore was updated to version {v}.',
     icu_plan_auto: 'Send the plan to Intervals.icu automatically every week (next 4 weeks)', icu_auto_plan_ok: 'Intervals.icu calendar updated ({n} sessions).', icu_auto_plan_err: 'Plan not sent to Intervals.icu automatically:',
     bk_file: 'Save back-up as a file', bk_from_file: 'Restore from file', bk_done: 'Back-up made.', bk_last: 'Last back-up: {d}', bk_rem_title: 'Time for a back-up.', bk_rem_last: 'Your last back-up is from {d}. Your data is only on this phone.', bk_rem_never: 'You have no back-up yet. Your data is only on this phone.', bk_later: 'Later',
     g_back: 'Back',
@@ -182,6 +197,11 @@ const I18N = {
     status_done: 'Done', status_missed: 'Missed', status_skipped: 'Skipped', status_today: 'Today',
     move: 'Move', move_to: 'Move to', undo_skip: 'Do it anyway', mark_done: 'Mark as done',
     group_edit: 'Change this week', group_off: 'No group session this week', group_on: 'Group session is on', group_focus_week: 'Content this week',
+    grp_cant: "I can't go – replace with a home session", grp_cant_short: "I can't go", grp_skip: 'Skip (no replacement)', grp_undo: 'Do the group session after all',
+    grp_off_week: 'The group session is off this week.', mk_tag: 'Replaces the group session', mk_undone: 'The group session is back in your week.',
+    mk_ok: 'Group session replaced by {t} on {d}.',
+    mk_none_day: "Group session off this week. There is no good day left for a replacement – no problem, just carry on next week.",
+    mk_none_phase: 'Group session off this week. {ph}: no replacement needed, a bit less load is just right now.',
     dropped_warn: '{n} session(s) do not fit: not enough free days. Add days in Settings.',
     test_due: 'Test week: start the session on {d} with the test.', go_test: 'Go to the test',
     suggest_level: 'Your test points to level {l} ({name}). Switch now?', accept: 'Switch', decline: 'Not now',
@@ -212,7 +232,7 @@ const I18N = {
     routines_title: 'Routines', r_act: 'Pre-race activation', r_act_d: '~12 min before a race or hard workout.', r_rec: 'Post-ride recovery', r_rec_d: '~10–15 min after a long or hard ride.', r_travel: 'Hotel session', r_travel_d: 'No equipment, little space.', r_extra: 'Extra session', r_extra_d: 'A one-off session of your choice, not counted in your plan.', r_test: 'Test', r_test_d: 'Sets your level. Repeat every recovery week.',
     progress_title: 'Progress', cur_level: 'Current level', adj_now: 'RPE adjustment', new_test: 'Test results week {n}', test_saved: 'Saved. Level from test: {l}.', test_hint: 'Stopwatch: tap ⏱ to start and again to stop.',
     t1: 'Single-leg balance, eyes closed', t2: 'Fingertips to floor (cm, + past the toes)', t3: 'Single-leg glute bridge (reps)', t4: 'Forearm plank', t5: 'Side plank',
-    t1s: 'Stop when the foot touches down or you grab (max 60 s)', t3s: 'Tempo 1 s up, 1 s down; stop at loss of form (max 30)', t4s: 'Stop when the hips drop (max 3:00)', t5s: 'Stop when the hip drops (max 2:00)', t2s: 'Standing, legs straight; hold the lowest point 2 s. Does not count toward your level.',
+    t1s: 'Stop when the foot touches down or you grab (max 60 s)', t3s: 'Tempo 1 s up, 1 s down; stop at loss of form (max 30)', t4s: 'Stop when the hips drop (max 180 s)', t5s: 'Stop when the hip drops (max 120 s)', t2s: 'Standing, legs straight; hold the lowest point 2 s. Does not count toward your level.',
     left: 'Left', right: 'Right', rpe_log: 'Recent sessions', no_logs: 'No sessions logged yet.', weeks_done: 'Completed sessions per week', streak: 'Streak: {n} complete weeks in a row',
     lib_title: 'Exercises', search: 'Search by name or code', only_mine: 'Only with my equipment',
     settings: 'Settings', s_profile: 'Profile', s_week: 'Week', s_planning: 'Planning', s_app: 'App', voice: 'Spoken cues', travel_always: 'Travel mode always on', phase_override: 'Phase', phase_auto: 'Automatic (from races)',
@@ -260,7 +280,17 @@ const I18N = {
     /* v2.3: singular forms (used when the count is 1) */
     done_prog: 'Session {a} of {b} done this week.',
     streak_1: 'Streak: 1 complete week in a row',card_streak_1: 'complete week in a row', card_total_1: 'session in total',
-    kind_sessions_1: 'session', kind_minutes_1: 'minute', kind_weeks_1: 'complete week', kind_type_1: '{t} session'
+    kind_sessions_1: 'session', kind_minutes_1: 'minute', kind_weeks_1: 'complete week', kind_type_1: '{t} session',
+    /* v2.3.1 */
+    dn_unsaved: 'Your session is not saved yet. Pick an RPE and tap Save.', dn_discard: "Don't save",
+    g_stop_q: 'Stop the session?', g_stop_lead: 'The timer is paused.', g_stop_cont: 'Keep training', g_stop_save: 'Stop and save as done', g_stop_quit: 'Stop without saving', g_stopped: 'Stopped early',
+    set_unsaved: 'Unsaved changes', set_leave_q: 'Save your changes?', set_leave_lead: 'You changed settings but have not saved them yet.', set_leave_no: "Don't save",
+    start_hint: 'Week 1 starts on Monday {d}.', start_hint_past: "Week 1 starts on Monday {d}. Sessions before today don't count.",
+    prestart: 'Your plan starts today. The sessions on {days} came before that: they are marked "Skipped" and don\'t count.',
+    race_add_d: 'Add {d}', race_added: 'Race added.', and: 'and',
+    /* v2.3.2 */
+    plan_done: '{a} of {b} done', rec_short: 'Recovery', lib_noeq: 'no equipment', chart_one: 'Test week {n} · the chart appears after your second test.',
+    round_rest: '{n} s between rounds', dn_dur_check: 'Is this right? Planned was ~{n} min.', share_code_note: "code for the coach's ranking"
   }
 };
 
@@ -278,7 +308,26 @@ Object.assign(I18N.nl, {
   rec_race: 'Telt als herstelweek',
   bk_key_title: 'Intervals.icu-sleutel meenemen?',
   bk_key_q: 'Met je Intervals.icu-sleutel kan iemand je Intervals.icu-account lezen en aanpassen. Neem hem alleen mee als de back-up voor jezelf is, bv. voor een nieuwe telefoon. Zonder sleutel blijft de sleutel op deze telefoon gewoon werken.',
-  bk_key_no: 'Zonder sleutel (aangeraden)', bk_key_yes: 'Met sleutel (alleen voor mezelf)'
+  bk_key_no: 'Zonder sleutel (aangeraden)', bk_key_yes: 'Met sleutel (alleen voor mezelf)',
+  /* v2.5.0: morning stretch, update bar, copy of the data before an update */
+  type_MORN: 'Ochtendstretch', typeS_MORN: 'Ochtend', r_morn_d: '5 minuten om je dag fris te starten, zonder materiaal. Elke dag een andere combinatie.',
+  morn_note: 'Alles gaat op tijd: leg je telefoon neer en volg de stem en de beelden. Morgen krijg je andere oefeningen.',
+  morn_done_today: 'Vandaag gedaan', morn_week: 'deze week {n}×', morn_fin: 'Ochtendstretch gedaan. Fijne dag!', morn_undone: 'Ochtendstretch van vandaag weggehaald.',
+  upd_backup: 'Eerst back-up', upd_later: 'Later', upd_later_d: 'Goed. De nieuwe versie laadt vanzelf als je de app de volgende keer opent.', upd_bk_ok: 'Back-up gemaakt. Klaar om te laden.',
+  upd_copy: 'Gegevens van vóór de update van {d} terugzetten{v}', upd_copy_q: 'Zeker? Tik nog eens om terug te zetten',
+  /* v2.6.0: leg sessions, welcome back, restart */
+  al_slow: 'Zak in 4 tellen', al_half: 'Half omhoog', al_again: 'Zak opnieuw', al_wout: 'Stap weg', al_wback: 'Stap terug', al_sout: 'Schuif uit', al_sin: 'Trek je hielen terug',
+  cue_load_light: 'Kies een licht gewicht: je houdt nog 4 of meer herhalingen over', cue_load_back: 'Neem een lichter gewicht dan vóór je pauze',
+  cue_hold_load: 'Houd je gewichten vast als dit vlot lukt',
+  dn_light: 'Te licht voor mijn benen', dn_light_d: 'Je volgende beensessies worden een stap zwaarder. Je andere sessies blijven gelijk.',
+  adj_legup: 'Genoteerd: je volgende beensessies worden een stap zwaarder.', adj_legmax: 'Je beensessies staan al op de zwaarste stand. Kies een zwaarder gewicht of een langere sessie, of praat met je coach.',
+  wph_back: 'Rustige herstart.', wph_back_d: 'Een ronde minder en minder herhalingen, zodat je lichaam weer went.', back_week: 'Rustige herstart',
+  wb_title: 'Welkom terug!', wb_lead: 'Je laatste sessie was op {d}, {n} dagen geleden. Je plan is gewoon doorgelopen. Hoe wil je verder?',
+  wb_easy1: 'Rustig herstarten', wb_easy_d: 'Lichtere sessies tot en met {d}, daarna verder in je plan.',
+  wb_new: 'Nieuw blok starten', wb_skip: 'Gewoon verder', wb_done: 'Goed zo. Lichtere sessies tot en met {d}, daarna gaat je plan verder.',
+  rst_hdr: 'Herstart plan', rst_d: 'Begin een nieuw blok, dat vanaf nul opbouwt. Week 1 van dat blok is {d}. Je gedane sessies, je tests en je niveau blijven bewaard.',
+  rst_btn: 'Herstart plan', rst_q: 'Zeker? Tik nog eens om te herstarten', rst_done: 'Nieuw blok gestart vanaf {d}.', rst_this: 'deze week', rst_next: 'volgende week (maandag {d})',
+  rst_on: 'Nieuw blok gestart in week {n}.', rst_undo: 'Herstart ongedaan maken', rst_undone: 'Herstart ongedaan gemaakt.'
 });
 Object.assign(I18N.en, {
   rs_q_title: 'Restore back-up?',
@@ -293,5 +342,50 @@ Object.assign(I18N.en, {
   rec_race: 'Counts as recovery week',
   bk_key_title: 'Include your Intervals.icu key?',
   bk_key_q: 'With your Intervals.icu key someone can read and change your Intervals.icu account. Only include it if the back-up is for yourself, e.g. for a new phone. Without the key, the key on this phone keeps working.',
-  bk_key_no: 'Without key (recommended)', bk_key_yes: 'With key (only for myself)'
+  bk_key_no: 'Without key (recommended)', bk_key_yes: 'With key (only for myself)',
+  /* v2.5.0 */
+  type_MORN: 'Morning stretch', typeS_MORN: 'Morning', r_morn_d: '5 minutes to start your day fresh, no equipment. A different combination every day.',
+  morn_note: 'Everything runs on time: put your phone down and follow the voice and the pictures. Tomorrow you get other exercises.',
+  morn_done_today: 'Done today', morn_week: '{n}× this week', morn_fin: 'Morning stretch done. Have a good day!', morn_undone: "Today's morning stretch removed.",
+  upd_backup: 'Back-up first', upd_later: 'Later', upd_later_d: 'Fine. The new version loads by itself the next time you open the app.', upd_bk_ok: 'Back-up made. Ready to load.',
+  upd_copy: 'Put back the data from before the update of {d}{v}', upd_copy_q: 'Sure? Tap again to put it back',
+  /* v2.6.0 */
+  al_slow: 'Lower for 4 counts', al_half: 'Halfway up', al_again: 'Down again', al_wout: 'Walk out', al_wback: 'Walk back', al_sout: 'Slide out', al_sin: 'Pull the heels back',
+  cue_load_light: 'Choose a light weight that leaves 4 or more reps in reserve', cue_load_back: 'Take a lighter weight than before your break',
+  cue_hold_load: 'Hold your weights if this feels easy',
+  dn_light: 'Too light for my legs', dn_light_d: 'Your next leg sessions get one step harder. Your other sessions stay the same.',
+  adj_legup: 'Noted: your next leg sessions get one step harder.', adj_legmax: 'Your leg sessions are already at the hardest setting. Choose a heavier weight or a longer session, or talk to your coach.',
+  wph_back: 'Easy restart.', wph_back_d: 'One round fewer and fewer reps, so your body gets used to it again.', back_week: 'Easy restart',
+  wb_title: 'Welcome back!', wb_lead: 'Your last session was on {d}, {n} days ago. Your plan simply went on. How do you want to continue?',
+  wb_easy1: 'Restart easy', wb_easy_d: 'Lighter sessions up to and including {d}, then on with your plan.',
+  wb_new: 'Start a new block', wb_skip: 'Just continue', wb_done: 'Good. Lighter sessions up to and including {d}, then your plan continues.',
+  rst_hdr: 'Restart plan', rst_d: 'Start a new block that builds up from the beginning. Week 1 of that block is {d}. Your completed sessions, tests and level are kept.',
+  rst_btn: 'Restart plan', rst_q: 'Sure? Tap again to restart', rst_done: 'New block started from {d}.', rst_this: 'this week', rst_next: 'next week (Monday {d})',
+  rst_on: 'New block started in week {n}.', rst_undo: 'Undo the restart', rst_undone: 'Restart undone.'
+});
+
+/* ---------- v2.7.0: continue a session, restore at the start, pain, what was done ---------- */
+Object.assign(I18N.nl, {
+  gs_title: 'Verder waar je was?', gs_lead: '{t} van vandaag, laatst bewaard om {h}. Je was bij oefening {a} van {b}: {x}.', gs_at: 'Je was bij oefening {a} van {b}: {x}.',
+  gs_go: 'Ga verder', gs_save: 'Bewaar als gedaan', gs_drop: 'Weggooien', gs_new: 'Begin opnieuw', gs_dropped: 'Weggegooid.',
+  gs_fin: 'Je sessie is nog niet bewaard', gs_fin_d: '{t} van vandaag, klaar om {h}.', g_nothing: 'Je deed geen oefeningen, dus er is niets bewaard.',
+  wz_restore: 'Ik heb al een back-up', wz_restore_d: 'Kies je back-upbestand, of plak je gekopieerde back-up. Je plan en je sessies staan dan meteen op deze telefoon.',
+  g_pain: 'Pijn', pn_title: 'Pijn bij {x}?', pn_lead: 'Spiervermoeidheid is geen pijn. Kies wat je voelt in je gewricht of rug. Je sessie staat op pauze.',
+  pn_ok: '0–3 · Ga verder', pn_ok_d: 'Met een lichter gewicht of een kleinere beweging', pn_swap: '4–10 · Wissel deze oefening', pn_swap_d: 'Kies een alternatief voor vandaag',
+  pn_skip: '4–10 · Sla deze oefening over', pn_skip_d: 'Ook in de volgende rondes', pn_none: 'Toch geen pijn',
+  pn_again: 'Dit is de tweede keer in 4 weken dat {x} pijn doet. Praat erover met je coach of kinesitherapeut.', pn_never: 'Plan {x} niet meer in',
+  unblock: 'Weer inplannen', unblock_d: 'Deze oefening staat op "niet meer plannen".', unblock_ok: 'De oefening kan weer in je sessies komen.',
+  dn_what: 'Wat je deed', dn_part: '{a} van {b} gedaan.', dn_notdone: 'Niet gedaan', dn_times: '{n} rondes', dn_more: 'en {n} andere', dn_more1: 'en 1 andere', dn_swapped: 'Gewisseld: {a} → {b}.', dn_pain: 'Pijn: {x} (meer dan 3 op 10)'
+});
+Object.assign(I18N.en, {
+  gs_title: 'Continue where you were?', gs_lead: '{t} of today, last saved at {h}. You were at exercise {a} of {b}: {x}.', gs_at: 'You were at exercise {a} of {b}: {x}.',
+  gs_go: 'Continue', gs_save: 'Save as done', gs_drop: 'Throw away', gs_new: 'Start again', gs_dropped: 'Thrown away.',
+  gs_fin: 'Your session is not saved yet', gs_fin_d: '{t} of today, finished at {h}.', g_nothing: 'You did no exercises, so nothing was saved.',
+  wz_restore: 'I already have a back-up', wz_restore_d: 'Pick your back-up file, or paste your copied back-up. Your plan and sessions are then on this phone right away.',
+  g_pain: 'Pain', pn_title: 'Pain with {x}?', pn_lead: 'Tired muscles are not pain. Choose what you feel in your joint or back. Your session is paused.',
+  pn_ok: '0–3 · Keep going', pn_ok_d: 'With a lighter weight or a smaller movement', pn_swap: '4–10 · Swap this exercise', pn_swap_d: 'Pick an alternative for today',
+  pn_skip: '4–10 · Skip this exercise', pn_skip_d: 'In the next rounds too', pn_none: 'No pain after all',
+  pn_again: 'This is the second time in 4 weeks that {x} hurts. Talk to your coach or physiotherapist.', pn_never: 'Stop planning {x}',
+  unblock: 'Plan it again', unblock_d: 'This exercise is set to "never show again".', unblock_ok: 'The exercise can come back in your sessions.',
+  dn_what: 'What you did', dn_part: '{a} of {b} done.', dn_notdone: 'Not done', dn_times: '{n} rounds', dn_more: 'and {n} others', dn_more1: 'and 1 other', dn_swapped: 'Swapped: {a} → {b}.', dn_pain: 'Pain: {x} (above 3 out of 10)'
 });
