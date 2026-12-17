@@ -304,12 +304,13 @@ p.ok{color:var(--ok);display:flex;gap:6px;justify-content:center;align-items:cen
 /* v2.3.2: compact library rows; tap opens the exercise sheet */
 .lrow{display:grid;grid-template-columns:72px minmax(0,1fr) 20px;gap:12px;align-items:center;width:100%;min-height:76px;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:8px 10px;color:var(--fg)}
 .lth{width:72px;height:56px;border-radius:8px;background:var(--soft);display:grid;place-items:center;overflow:hidden}
-.lth svg{width:100%;height:100%}
+.lth svg{width:100%;height:100%}.lth canvas{width:72px;height:56px}
 .lrt{display:grid;gap:1px;min-width:0}.lrt b{font-size:16px;font-weight:600}.lrt .dots{margin-left:6px}
 .lrt small{font-size:13px;color:var(--muted)}.lrt small.warn{color:var(--warn);font-weight:600}
 .lch{color:var(--muted)}.lch svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2}
 .exc{display:grid;gap:6px}
 svg.anim{width:100%;height:auto;max-height:190px;display:block;background:var(--soft);border-radius:12px;stroke:none;fill:none}
+.exc canvas.fig3{width:100%;max-height:190px;display:block;background:var(--soft);border-radius:12px}
 .animbtn{position:relative;display:block;width:100%;padding:0;border:0;background:none;border-radius:12px}
 .animbtn .playic{position:absolute;right:8px;bottom:8px;width:40px;height:40px;border-radius:50%;background:var(--surface);color:var(--fg);display:grid;place-items:center;box-shadow:0 2px 8px rgba(0,0,0,.18)}
 .animbtn .playic svg{width:18px;height:18px}
@@ -399,7 +400,8 @@ nav.tabs a[aria-current]{color:var(--accent)}
 .upc{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center;text-align:left;background:color-mix(in srgb,var(--gfg) 7%,transparent);border-radius:16px;padding:10px;width:100%}
 .upc svg.thumb,.upc canvas.thumb{width:clamp(96px,30vw,150px);max-height:150px;background:var(--soft);border-radius:12px}
 .upt{display:grid;gap:6px;min-width:0}
-.upt .exn{font-size:24px}
+.upt .exn{font-size:24px}.upt .exn.lw{font-size:min(20px,5vw)}   /* v2.11: a word of 15 letters or more was cut off */
+@media (max-width:359px){.upt .exn{font-size:19px}.upt .exn.lw{font-size:15px}}
 .upt .cue{font-size:15px}
 #guided .eqi{margin-top:0}
 #guided .eqi .eq{background:color-mix(in srgb,var(--gfg) 12%,transparent);color:var(--gfg)}
@@ -485,21 +487,21 @@ nav.tabs a[aria-current]{color:var(--accent)}
 <div id="tst" style="position:fixed;inset:0;z-index:99;background:#0B0C0E;color:#F2F3F5;padding:calc(28px + env(safe-area-inset-top,0px)) 20px 28px;overflow:auto;font:16px/1.5 Inter,system-ui,sans-serif"></div>
 <script>
 (() => {
-  const B2 = ['H01', 'H02', 'H11', 'H03', 'H07', 'H22', 'L15', 'R19', 'C24', 'M01', 'M13', 'M05', 'M04', 'M16', 'M07', 'M18', 'M09', 'M08', 'M12', 'M14'], B1 = ['C31', 'H09', 'C01', 'C02', 'H15', 'L02', 'P04', 'C05', 'C04', 'C03'], el = document.getElementById('tst'), n1 = x => x.toFixed(1).replace('.', ',');
+  const B3 = ['M11', 'M06', 'S01', 'M15', 'C12', 'L07', 'H25', 'C23', 'H14', 'H08', 'H04', 'H12', 'H21', 'S03', 'H24', 'H06', 'C06', 'S02', 'L11', 'R01'], B2 = ['H01', 'H02', 'H11', 'H03', 'H07', 'H22', 'L15', 'R19', 'C24', 'M01', 'M13', 'M05', 'M04', 'M16', 'M07', 'M18', 'M09', 'M08', 'M12', 'M14'], B1 = ['C31', 'H09', 'C01', 'C02', 'H15', 'L02', 'P04', 'C05', 'C04', 'C03'], el = document.getElementById('tst'), n1 = x => x.toFixed(1).replace('.', ',');
   const B = 'display:block;width:100%;min-height:56px;margin:12px 0;border:0;border-radius:14px;background:#7D98FF;color:#0B0D14;font:700 18px Poppins,system-ui,sans-serif';
   let m, kind, t0, at, lastEnd;
   const reset = () => { m = { n: 0, sum: 0, max: 0, late: 0, gaps: 0 }; lastEnd = 0; };
   const fa = ANIMV.frameAt; ANIMV.frameAt = (...a) => { at = performance.now(); return fa(...a); };
   const di = CanvasRenderingContext2D.prototype.drawImage; CanvasRenderingContext2D.prototype.drawImage = function (...a) { const r = di.apply(this, a), now = performance.now(); if (this.canvas.classList.contains('still')) at = 0; if (at) { const d = now - at; m.n++; m.sum += d; m.max = Math.max(m.max, d); if (d > 33) m.late++; at = 0; } return r; };
-  const menu = res => { el.hidden = false; el.innerHTML = `<h1 style="font:800 26px Poppins,system-ui,sans-serif;margin:0 0 8px">Figure test v${VERSION}</h1>${res || '<p><b>Look at each figure:</b> 60 s per exercise. Tap <b>Sla over</b> for the next one, <b>Vorige</b> to go back.</p><p><b>30 min (optional):</b> all 30 figures, 45 s + 15 s rest. It runs by itself. Write down the battery % before and after.</p><p>Your own data is not read or changed.</p>'}
-      <button style="${B}" data-k="look">Look at the 20 new figures</button><button style="${B};background:#2E3036;color:#F2F3F5" data-k="new">Let all 30 run (30 min)</button>`; };
+  const menu = res => { el.hidden = false; el.innerHTML = `<h1 style="font:800 26px Poppins,system-ui,sans-serif;margin:0 0 8px">Figure test v${VERSION}</h1>${res || '<p><b>Look at each figure:</b> 60 s per exercise. Tap <b>Sla over</b> for the next one, <b>Vorige</b> to go back.</p><p><b>25 min (optional):</b> all 50 figures, 25 s + 5 s rest. It runs by itself. Write down the battery % before and after.</p><p>Your own data is not read or changed.</p>'}
+      <button style="${B}" data-k="look">Look at the 20 new figures</button><button style="${B};background:#2E3036;color:#F2F3F5" data-k="new">Let all 50 run (25 min)</button>`; };
   finishGuided = () => { stopGuided(); const min = (Date.now() - t0) / 60000, st = FIG3.state(); menu(`<p><b>Done, ${n1(min)} min.</b></p>${`<p>${m.n} pictures, on average <b>${n1(m.n ? m.sum / m.n : 0)} ms</b> each, slowest ${n1(m.max)} ms, ${n1(m.n ? 100 * m.late / m.n : 0)} % above 33 ms.<br>Switched to the old figure: <b>${st.slow ? 'yes, too slow' : st.ok === false ? 'yes, no 3D' : 'no'}</b>.</p>`}`); };
   el.addEventListener('click', ev => { const b = ev.target.closest('[data-k]'); if (!b || !window.MEMOK) return; kind = b.dataset.k; reset();
     P = Object.assign(defaultProfile(), { accepted: true, name: 'Test', lang: 'nl', level: 2, perWeek: 4, days: [0, 2, 4, 5], eq: ['db', 'band', 'miniband', 'roller'], voice: false, icuKey: '' });
     S = { weekOv: {}, logs: [], tests: [], suggest: null, hideInstall: true, challenges: [] }; migrateData(); UI.viewWeek = null;
-    const w = Math.max(1, curWeek()), q = kind === 'look', W = q ? 60 : 45, IDS = q ? B2 : [...B2, ...B1], steps = [];
+    const w = Math.max(1, curWeek()), q = kind === 'look', W = q ? 60 : 25, IDS = q ? B3 : [...B3, ...B2, ...B1], steps = [];
     UI.sess = { w, key: weekPlan(P, S, w).slots.find(x => x.type !== 'GROUP').key };
-    IDS.forEach((id, i) => { if (steps.length && !q) steps.push({ kind: 'rest', dur: 15, next: { id } }); steps.push({ kind: 'work', id, dose: { k: 't', n: W }, side: null, timed: true, dur: W, blk: 'main', round: 1, rounds: 1, ex: i + 1 }); });
+    IDS.forEach((id, i) => { if (steps.length && !q) steps.push({ kind: 'rest', dur: 5, next: { id } }); steps.push({ kind: 'work', id, dose: { k: 't', n: W }, side: null, timed: true, dur: W, blk: 'main', round: 1, rounds: 1, ex: i + 1 }); });
     startGuided(resolveSession()); G.steps = steps; G.i = 0; G.exTotal = IDS.length; G.dn = {}; enter(true); render(); t0 = Date.now(); el.hidden = true; });
   menu();
 })();

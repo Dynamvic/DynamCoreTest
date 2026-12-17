@@ -1,7 +1,7 @@
 'use strict';
 /* DynamCore – user interface. Data: exercises.js, engine.js, i18n.js. Everything is stored on this phone only. */
 
-const VERSION = '2.10.0';
+const VERSION = '2.11.0';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -669,11 +669,13 @@ function libList() {
     && (!q || `${e.id} ${e.n.nl} ${e.n.en} ${e.why[lang()]}`.toLowerCase().includes(q)));
   return list.length ? list.map(libRow).join('') : `<p class="muted">${t('lib_empty')}</p>`;
 }
+/* v2.11: solid figure in the library and the exercise sheet for the few exercises whose drawing in anim.js shows the movement wrong (list in fig3d.js) */
+const libFig = (id, cls, o) => (typeof FIG3 !== 'undefined' && FIG3.lib(id, cls, o)) || ANIMV.svg(id, cls, o);
 /* v2.3.2: the library is a compact list (still thumbnail, name, level, category · equipment; "Niet bij" only when it matches
    the athlete's own complaints). Tapping a row opens the same exercise sheet as in a session (moving figure, cues, fault, …). */
 function libRow(e) {
   const L = lang(), warn = e.avoid.filter(a => (P.complaints || []).includes(a));
-  return `<button class="lrow" data-act="exinfo" data-id="${e.id}">${ANIMV.has(e.id) ? `<span class="lth">${ANIMV.svg(e.id, 'still', { tight: true })}</span>` : '<span class="lth"></span>'}
+  return `<button class="lrow" data-act="exinfo" data-id="${e.id}">${ANIMV.has(e.id) ? `<span class="lth">${libFig(e.id, 'still', { tight: true })}</span>` : '<span class="lth"></span>'}
     <span class="lrt"><span><b>${esc(e.n[L])}</b>${lvlDots(e.lvl)}</span><small>${t('cat_' + CAT_OF(e.pat))} · ${e.eq.length ? e.eq.map(x => t('eq_' + x)).join(' / ') : t('lib_noeq')}</small>${warn.length ? `<small class="warn">${t('not_with')}: ${warn.map(a => t('cmp_' + a)).join(', ')}</small>` : ''}</span>
     <span class="lch" aria-hidden="true">${IC.right}</span></button>`;
 }
@@ -682,7 +684,7 @@ function libRow(e) {
 function exCard(e, inLib) {
   const L = lang();
   const warn = e.avoid.filter(a => (P.complaints || []).includes(a));
-  const fig = inLib && ANIMV.has(e.id) ? `<button type="button" class="animbtn" data-act="animplay" aria-label="${t('anim_play')} · ${esc(e.n[L])}" aria-pressed="false">${ANIMV.svg(e.id, 'still')}<span class="playic">${IC.play}</span></button>` : ANIMV.svg(e.id, 'cue');   // v2.3: exercise sheet = option C
+  const fig = inLib && ANIMV.has(e.id) ? `<button type="button" class="animbtn" data-act="animplay" aria-label="${t('anim_play')} · ${esc(e.n[L])}" aria-pressed="false">${ANIMV.svg(e.id, 'still')}<span class="playic">${IC.play}</span></button>` : libFig(e.id, 'cue');   // v2.3: exercise sheet = option C
   return `<div class="exc">${fig}${ANIMV.isFront(e.id) ? `<small class="muted">${t('front_view')}</small>` : ''}<div class="h"><b>${esc(e.n[L])}</b>${lvlDots(e.lvl)}</div>
     <p class="why">${esc(e.why[L])}</p><ul>${e.cue[L].map(c => `<li>${esc(c)}</li>`).join('')}</ul>
     <dl class="kv sm"><dt>${t('fault')}</dt><dd>${esc(e.fault[L])}</dd><dt>${t('equipment')}</dt><dd>${e.eq.length ? e.eq.map(x => t('eq_' + x)).join(' / ') : '–'}</dd>${e.avoid.length ? `<dt>${t('not_with')}</dt><dd class="${warn.length ? 'warn' : ''}">${e.avoid.map(a => t('cmp_' + a)).join(', ')}</dd>` : ''}</dl>${(P && P.blocked || []).includes(e.id) ? `<p class="small">${t('unblock_d')}</p><button class="btn quiet" data-act="unblock" data-id="${e.id}">${t('unblock')}</button>` : ''}</div>`;
@@ -1056,9 +1058,9 @@ function render() {
 /* v2.2: "Hierna" block during rest/ready/switch: still picture of the start position, name, equipment (what this athlete has) and first cue */
 function upNext(id) {
   const e = EXMAP[id]; if (!e) return '';
-  const mine = e.eq.filter(x => (P.eq || []).includes(x)), eq = mine.length ? mine : e.eq;
+  const mine = e.eq.filter(x => (P.eq || []).includes(x)), eq = mine.length ? mine : e.eq, nm = exName(id);
   return `<div class="upn"><span class="upl">${t('g_upnext')}</span><div class="upc">${gFig(id, 'still thumb', { tight: true, pose: 0 })}
-    <div class="upt"><div class="exn">${esc(exName(id))}</div>${eqIcons(eq, true)}<div class="cue">${esc(e.cue[lang()][0])}</div></div></div></div>`;
+    <div class="upt"><div class="exn${/[^\s-]{15}/.test(nm) ? ' lw' : ''}">${esc(nm)}</div>${eqIcons(eq, true)}<div class="cue">${esc(e.cue[lang()][0])}</div></div></div></div>`;
 }
 function prevWork() { let j = G.i - 1; if (G.steps[G.i] && G.steps[G.i].kind !== 'work') { while (j >= 0 && G.steps[j].kind !== 'work') j--; } else { while (j >= 0 && G.steps[j].kind !== 'work') j--; } return j; }
 /* early (v2.3.1): "Stoppen en bewaren als gedaan" – same sheet with the minutes done so far, no end beeps */

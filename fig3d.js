@@ -1,6 +1,6 @@
 'use strict';
-/* DynamCore – solid figure (v2.9.0: 10 exercises, v2.10.0: 30; own work, owned by DynamVic). Guided mode draws the exercises in X
-   below with it; all other exercises, the library and the exercise sheet keep the figure of anim.js.
+/* DynamCore – solid figure (v2.9.0: 10 exercises, v2.10.0: 30, v2.11.0: 50; own work, owned by DynamVic). Guided mode draws the exercises
+   in X below with it; all other exercises keep the figure of anim.js, and so do the library and the exercise sheet, except the four in WRONG.
    It takes the approved 2D poses and tempo of anim.js unchanged (ANIMV.jointsAt / frameAt) and lifts them to 3D:
    - side view: near / far side get a real distance from the middle; a shortened limb (len) = the rest of its length goes outwards
    - front view: a shortened limb goes towards the viewer (or away, see X[id].back)
@@ -116,7 +116,9 @@ const FIG3 = (() => {
     const spine = d => { let i = 0; while (i < 3 && d > S[i + 1]) i++; const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(4, i + 2)], t = (d - S[i]) / (S[i + 1] - S[i]);
       const h = S[i + 1] - S[i], m1 = i ? mul(sub(p2, p0), h / (S[i + 1] - S[i - 1])) : sub(p2, p1), m2 = i < 3 ? mul(sub(p3, p1), h / (S[i + 2] - S[i])) : sub(p2, p1), t2 = t * t, t3 = t2 * t;
       return add(add(mul(p1, 2 * t3 - 3 * t2 + 1), mul(m1, t3 - 2 * t2 + t)), add(mul(p2, -2 * t3 + 3 * t2), mul(m2, t3 - t2))); };
-    const R = 30, rings = []; for (let i = 0; i < R; i++) { const t = i / (R - 1), d = t * 74, tg = norm(sub(spine(Math.min(74, d + 1)), spine(Math.max(0, d - 1)))), lt = norm(mix(J.hlat, J.lat, Math.min(1, Math.max(0, (t - .2) / .6)))), u = norm(sub(lt, mul(tg, dot(lt, tg)))); rings.push([spine(d), u, mul(cross(tg, u), sg), table(TRUNK, t)]); }
+    const R = 30, rings = []; for (let i = 0; i < R; i++) { const t = i / (R - 1), d = t * 74, tg = norm(sub(spine(Math.min(74, d + 1)), spine(Math.max(0, d - 1)))), lt = norm(mix(J.hlat, J.lat, Math.min(1, Math.max(0, (t - .2) / .6)))), u = norm(sub(lt, mul(tg, dot(lt, tg)))), v = table(TRUNK, t);
+      if (J.air) { const q = Math.max(0, 1 - ((t - .4) / .3) ** 2) * J.air * 3; v[2] += q; v[3] += q; }   // breathing in: the belly comes forward, the back stays
+      rings.push([spine(d), u, mul(cross(tg, u), sg), v]); }
     const sup = v => Math.sign(v) * Math.pow(Math.abs(v), .86);
     grid(R, 26, (i, j) => { const [c, u, w, v] = rings[i], e = j / 26 * 2 * Math.PI; return add(c, add(mul(u, sup(Math.cos(e)) * v[1]), mul(w, sup(Math.sin(e)) * v[2] + v[3]))); }, t => t < .4 ? K.shorts : t > .965 ? K.skin : K.shirt);
     const front = mul(cross(d1, J.lat), sg);
@@ -148,7 +150,9 @@ const FIG3 = (() => {
   }
   function dumbbell(c, ax, K, k = 1) { rod(add(c, mul(ax, -8 * k)), add(c, mul(ax, 8 * k)), 1.6, K.ac2); [-1, 1].forEach(g => rod(add(c, mul(ax, g * 6.5 * k)), add(c, mul(ax, g * 14 * k)), 6.2 * k, K.ac)); }
   function floor(id, J, K) {
-    const a = ANIM[id], J0 = lift(id, { k0: 0, k1: 0, e: 0 }), c0 = J0.hip[0];
+    const a = ANIM[id], x = X[id] || {}, J0 = lift(id, { k0: 0, k1: 0, e: 0 }), c0 = J0.hip[0];
+    if (x.mat) return box(x.mat[0], x.mat[1], 0, .8, x.mat[2], x.mat[3], K.mat);   // own place for the mat [x0, x1, z0, z1] or floor [centre, radius]
+    if (x.disc) return floorDisc([x.disc[0], -.3, 0], x.disc[1], K.floor);
     if (!a.noground && !(a.props || []).some(p => p.t === 'mat')) { const q = ['hip', 'sh', 'nf', 'ff', 'nh', 'fh'].map(k => J0[k][0]), lo = Math.min(...q), hi = Math.max(...q); floorDisc([(lo + hi) / 2, -.3, 0], Math.max(44, (hi - lo) / 2 + 24), K.floor); }
     (a.props || []).forEach(p => {
       if (p.t === 'mat') box(c0 + (p.dx || 0) - p.w / 2 - 4, c0 + (p.dx || 0) + p.w / 2 + 4, 0, .8, J.front ? -24 : -32, J.front ? 36 : 32, K.mat);
@@ -236,7 +240,8 @@ const FIG3 = (() => {
   const TOP = 40, PAD = 8, fits = {};
   function fit(id, b, w, h, cap, dpr) {
     const key = `${id}|${w}|${h}|${cap}`; if (fits[key]) return fits[key];
-    for (let top = 0; ; top += 2) { const t = top * dpr, sc = Math.min((w - 2 * PAD * dpr) / (b[1] - b[0]), (h - 2 * PAD * dpr - t) / (b[3] - b[2])), cx = (b[0] + b[1]) / 2, cy = (b[2] + b[3]) / 2 + t / 2 / sc, free = Math.max(0, w / 2 - PAD * dpr - (b[1] - b[0]) / 2 * sc);
+    const pd = (h < 80 * dpr ? 3 : PAD) * dpr;   // library thumbnail: small margin
+    for (let top = 0; ; top += 2) { const t = top * dpr, sc = Math.min((w - 2 * pd) / (b[1] - b[0]), (h - 2 * pd - t) / (b[3] - b[2])), cx = (b[0] + b[1]) / 2, cy = (b[2] + b[3]) / 2 + t / 2 / sc, free = Math.max(0, w / 2 - pd - (b[1] - b[0]) / 2 * sc);
       for (let i = 0; i <= 10; i++) { const mv = free * i / 10; if (!cap || top >= TOP || !b.pts.some(([x, y, r]) => (x - r - 2 - cx) * sc + w / 2 + mv < cap * dpr && h / 2 - (y + r + 2 - cy) * sc < TOP * dpr)) return (fits[key] = { sc, ox: cx - mv / sc, oy: cy }); } }
   }
   const ez = x => x < .5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
@@ -384,8 +389,91 @@ const FIG3 = (() => {
       const y = J.fs[1] - 2; J.fe = [0, y, J.fs[2] - Math.sqrt(Math.max(1, 900 - J.fs[0] ** 2 - 4))]; J.fh = add(J.fe, [0, 26, 0]); J.fhd = [[0, 1, 0], [1, 0, 0]]; J.ne = add(J.ns, [-3, -29.7, 3]); J.nh = add(J.ne, [5, -25.5, 1]); },
     props: ({ K, box }) => { box(5, 15, 0, 186, -58, -45, K.box); box(8, 12, 0, 186, -86, -58, K.wall); } };
 
+  /* ---------- batch 3 (Vic 17-12-2026): the next 20, built from the cues in the same way ---------- */
+  const onHips = J => two((s, g) => arm(J, s, add(J.hip, [3, 13, g * 17.5]), [-.35, -.1, g])), hang = (J, out = 3) => two((s, g) => arm(J, s, add(J[s + 's'], [1, -55, g * out]), [-1, 0, g * .2]));
+  const thumbUp = (J, s, d) => { J[s + 'hd'] = [d, norm(cross(d, [0, 1, 0]))]; };   // thumb to the ceiling
+  const prone = (J, e1, e2, head) => { torso(J, [0, 10, 0], e1, e2, { head }); two((s, g) => { J[s + 'k'] = [-45.9, 7, g * 10]; J[s + 'f'] = [-89.8, 5.5, g * 11.5]; J[s + 't'] = [-99.5, 4, g * 12.5]; }); };
+  const seat = (x0, x1, z0, z1, h, K, box, rod) => { box(x0, x1, h - 4, h, z0, z1, K.box); [[x0 + 3, z0 + 3], [x1 - 3, z0 + 3], [x0 + 3, z1 - 3], [x1 - 3, z1 - 3]].forEach(([x, z]) => rod([x, 0, z], [x, h - 4, z], 2, K.box)); };   // chair without a back
+  const clone = (id, name, keys, tempo, cue) => Object.defineProperty(ANIM, name, { enumerable: false, value: { ...ANIM[id], keys: keys.map(k => ANIM[id].keys[k]), len: ANIM[id].len && keys.map(k => ANIM[id].len[k]), tempo, cue } });
+  // hands and toes stay in place, one heel goes to the floor while the other knee bends
+  X.M11 = { yaw: 30, pitch: 11, cue: [], post: J => { torso(J, [0, 81, 0], -41.9, -41.9, { head: -48 });
+    two((s, g) => { arm(J, s, [86.3, 3.5, g * 18], [0, 1, g]); const a = 50 * (s === 'n' ? 1 - J.tw : J.tw) * RAD, t = [-35.6, 4, g * 9]; leg(J, s, add(t, [-10 * Math.cos(a), 10 * Math.sin(a), 0]), [1, .2, 0], [Math.cos(a), -Math.sin(a), 0]); }); } };
+  // 90/90: feet wide and in place, both knees drop to one side, pelvis and trunk turn along; only the fingertips touch the floor. Seen from the front like in a mirror: right = right in the picture.
+  // A left step shows only left (like the wipers)
+  const SW = { M06_3: ANIM.M06.tempo, M06_R: ANIM.M06.tempo.slice(0, 2), M06_L: ANIM.M06.tempo.slice(2) };
+  Object.keys(SW).forEach(k => clone('M06', k, [0, 0, 0], SW[k], ['km']));
+  X.M06_3 = X.M06_L = X.M06_R = { yaw: 90, pitch: 28, mat: [-34, 70, -84, 84], post: (J, f) => { const v = [0, -1, 1], q = lr(v[f.k0], v[f.k1], f.e), p = q * 62; torso(J, [0, 11, 0], 120, 110, { z1: p, z2: p * .6, head: 97, z3: p * .45 });
+    two((s, g) => { const pole = [0, Math.cos(q * Math.PI / 2), Math.sin(q * Math.PI / 2)]; leg(J, s, [50, 4.5, g * 42], pole); const kd = sub(J[s + 'k'], mix(J[s + 'hp'], J[s + 'f'], .5)), sd = norm(sub(J[s + 'f'], J[s + 'k']));
+      J[s + 't'] = add(J[s + 'f'], mul(norm(mix([1, 0, 0], norm(sub(kd, mul(sd, dot(kd, sd)))), Math.abs(q))), 10)); arm(J, s, add(J[s + 's'], [-3, -55.4, g * 5]), [-1, 0, 0]); J[s + 'hd'] = [norm([-.15, -1, g * .1]), [1, 0, 0]]; }); J.km = mix(J.nk, J.fk, .5); } };
+  // standing knee soft, pelvis level above the standing foot, hands feel the pelvis
+  X.S01 = { yaw: 42, pitch: 10, post: J => { const w = J.tw; torso(J, [0, 92.4, 6 * w], 90, 90); leg(J, 'n', [1, 4, 8.5], [1, 0, 0]); const k = add(J.fhp, mul(dr(-32), 46)); leg(J, 'f', mix([1, 4, -8.5], add(k, mul(dr(-98), 44)), w), [1, .3, 0], dr(-8 * w)); onHips(J); } };
+  // sitting: one hand under the seat, the ear goes to the other shoulder, nobody pulls at the head (anim.js stands)
+  X.M15 = { yaw: 60, pitch: 9, cue: ['top'], post: J => { const a = 34 * J.tw * RAD, up = k => add(J.sh, [.6, k * Math.cos(a), -k * Math.sin(a)]); torso(J, [0, 52, 0], 90, 90); J.head = up(15); J.top = up(39); two((s, g) => leg(J, s, [43, 4, g * 12], [1, 1, 0], [1, 0, g * .12]));
+      J.ns[1] -= 1.5; arm(J, 'n', [2, 55.5, 19.5], [-1, 0, .3]); J.nhd = [norm([.1, -.75, -.66]), norm([0, .66, -.75])]; arm(J, 'f', [30, 61, -13], [-.6, 0, -1]); },
+    props: ({ K, box, rod }) => seat(-19, 19, -21, 21, 43, K, box, rod) };
+  // forearms stay in place, the whole body slides back like a plank, feet on one towel
+  X.C12 = { yaw: 26, pitch: 13, skip: ['pad'], over: J => [J.nf, J.nhp, J.ns], post: J => { const q = 28 * J.tw * RAD, S = [60 - 30 * Math.sin(q), 4.5 + 30 * Math.cos(q), 0], a = Math.asin((S[1] - 12) / 150) / RAD, d = dr(a); torso(J, sub(S, mul(d, 60)), a, a, { head: a - 8 });
+      two((s, g) => { J[s + 'e'] = [60, 4.5, g * 16]; J[s + 'h'] = [85.5, 4, g * 11]; J[s + 'k'] = sub(J[s + 'hp'], mul(d, 46)); J[s + 'f'] = sub(J[s + 'hp'], mul(d, 90)); J[s + 't'] = add(J[s + 'f'], [2.6, -9.6, 0]); }); },
+    props: ({ J, K, box }) => box(J.nf[0] - 12, J.nf[0] + 16, 0, 1.6, -20, 20, K.ac) };
+  // rear foot stays on the chair, front foot on the floor, the body goes straight down (anim.js: the rear foot leaves the chair)
+  X.L07 = { yaw: 36, pitch: 11, skip: ['box'], post: J => { const w = J.tw; torso(J, [lr(5, 2, w), lr(83.5, 53, w), 0], 88, 88); leg(J, 'n', [42, 4, 9], [1, 1, 0]); leg(J, 'f', [-50, 48, -9], [.2, -1, 0], [-1, -.1, 0]); hang(J); },
+    props: ({ K, box, rod }) => seat(-76, -42, -30, 12, 43, K, box, rod) };
+  // on the side, forearm on the floor, inside of the top knee on the chair, lower leg free under it; hips up to one line
+  X.H25 = { yaw: -22, pitch: 12, skip: ['box'], over: J => { const d = norm(sub(J.hip, J.sh)); return [add(J.hip, mul(d, 44)), J.hip, J.sh].map(p => add(p, [0, 0, 14])); },
+    post: J => { const q = 45 * (1 - J.tw) * RAD, E = [-61, 4.5, 1], N = [45.5, 50, 0], Q = [45.5, 41.6, 0], D = Math.sqrt(5716 + 5520 * Math.cos(q));   // q = how far the hip hangs under the line shoulder - knee
+      J.sh = bend([-61, 20.5, 0], Q, 30, D, [0, 1, 0])[0]; const u = norm(sub(Q, J.sh)); J.hip = add(J.sh, add(mul(u, (1484 + D * D) / (2 * D)), mul([u[1], -u[0], 0], 2760 * Math.sin(q) / D)));
+      const d = norm(sub(J.sh, J.hip)), up = [d[1], -d[0], 0]; J.mid = mix(J.hip, J.sh, .5); J.mid2 = mix(J.mid, J.sh, .45); J.head = add(J.sh, mul(norm(add(d, [0, .08, 0])), 15)); J.lat = J.hlat = up; two((s, g) => { J[s + 's'] = add(J.sh, mul(up, 16 * g)); J[s + 'hp'] = add(J.hip, mul(up, 8.5 * g)); });
+      J.fe = E; J.fh = [-64, 4, 26.5]; J.nk = N; J.nf = [49, 49, -43.8]; J.fk = add(J.fhp, mul(dr(lr(-9, -13, J.tw)), 46)); J.ff = add(J.fk, [2, -2, -43.8]); two(s => { J[s + 't'] = add(J[s + 'f'], [5, 0, -8.6]); }); arm(J, 'n', add(J.hip, add(mul(up, 17), [-6, 0, 4])), add(up, [0, 0, -.3])); },
+    props: ({ K, box, rod }) => seat(35, 73, -54, 12, 44, K, box, rod) };
+  // bear plank: knees 3 cm off the floor, trunk and pelvis still, the far hand taps the near shoulder
+  X.C23 = { yaw: 62, pitch: 12, cue: ['fh'], post: J => { const w = J.tw; torso(J, [0, 55.5, 0], 2, 2, { head: -8 }); two((s, g) => { J[s + 'k'] = [3, 9.7, g * 10]; J[s + 'f'] = [-40.8, 13.2, g * 10]; J[s + 't'] = add(J[s + 'f'], [2.6, -9.6, 0]); });
+    arm(J, 'n', [60, 3.5, 16], [-1, 0, .3]); arm(J, 'f', add(mix([60, 3.5, -17], [64, 49, 11], w), [9 * Math.sin(Math.PI * w), 0, 0]), [-.2, -.6, -1]); } };
+  // single-leg hinge: trunk and free leg turn around the hip like one beam, standing knee soft, pelvis level
+  const hinge = J => { const w = J.tw, a = lr(90, 5, w), b = lr(-90, -175, w), d = dr(b); torso(J, [-9 * w, lr(93.2, 92, w), -5 * w], a, a, { head: a - 8 * w }); leg(J, 'f', [0, 4, -8.5], [1, 0, 0]); J.nk = add(J.nhp, mul(d, 46)); J.nf = add(J.nhp, mul(d, 89.5)); J.nt = add(J.nf, mul(dr(b + 90), 10)); hang(J, lr(4, 0, w)); };
+  const beam = J => [J.nf, J.hip, J.sh, ext(J.hip, J.sh, .3)].map(p => add(p, [0, 17, 0]));
+  X.H06 = { yaw: 34, pitch: 11, cue: ['sh'], over: beam, post: hinge };
+  X.H14 = { yaw: 34, pitch: 11, cue: ['sh'], over: beam, skip: ['db'], grip: true, post: J => { hinge(J); arm(J, 'f', add(J.hip, add(mul(norm(sub(J.sh, J.hip)), 13), [0, 0, -17.5])), [-.3, .2, -1]); }, props: ({ J, K }) => dumbbell(J.nh, [1, 0, 0], K, .9) };
+  // shoulder blades on the edge of the couch, the trunk turns around that edge; hands feel that the pelvis stays level
+  X.H08 = { yaw: 34, pitch: 14, skip: ['box'], over: J => [J.nk, J.nhp, J.ns], post: J => { const w = J.tw, a = lr(35, 0, w), d = [Math.cos(a * RAD), -Math.sin(a * RAD), 0], m = [-d[1], d[0], 0], S = add([-50, 36, 0], add(mul(m, 10.8), mul(d, -10))); torso(J, add(S, mul(d, 60)), 180 - a, 180 - a, { head: lr(140, 168, w) });
+      leg(J, 'n', [46.5, 4, 9], [0, 1, 0]); const e = dr(lr(38, 6, w)); J.fk = add(J.fhp, mul(e, 46)); J.ff = add(J.fhp, mul(e, 90)); J.ft = add(J.ff, mul([-e[1], e[0], -.1], 10)); two((s, g) => arm(J, s, add(J.hip, add(mul(d, -10), add(mul(m, 9), [0, 0, g * 14]))), [0, -.2, g])); },
+    props: ({ K, box }) => box(-92, -50, 0, 36, -34, 34, K.box) };
+  // sideways walking: one foot steps out, the other one follows; one step to each side, so the loop closes (anim.js moves only one leg)
+  clone('H04', 'H04_2', [0, 0, 0, 0], [{ to: 1, s: 2, lab: 'step' }, { to: 2, s: 1, lab: 'close' }, { to: 3, s: 2, lab: 'step' }, { to: 0, s: 1, lab: 'close' }], ['nf', 'ff']);
+  const WALK = [[-13, -1, -25], [0, 25, -25], [13, 25, 1], [0, 25, -25]];   // pelvis, right foot, left foot
+  X.H04_2 = { yaw: 64, pitch: 11, skip: ['band2'], disc: [0, 60], post: (J, f) => { const A = WALK[f.k0], B = WALK[f.k1], q = A.map((v, i) => lr(v, B[i], f.e)); torso(J, [-8, 87, q[0]], 74, 78, { head: 88 });
+      two((s, g) => { const i = g > 0 ? 1 : 2; leg(J, s, [0, 4 + (Math.abs(B[i] - A[i]) > 1 ? 6 * Math.sin(Math.PI * f.e) : 0), q[i]], [1, 0, g * .4], [1, 0, g * .12]); }); onHips(J); },
+    props: ({ J, K, strap }) => strap(mix(J.nhp, J.nk, .76), mix(J.fhp, J.fk, .76), 7.6, norm(sub(mix(J.nk, J.fk, .5), J.hip)), K.ac) };
+  // side plank on the knee (pose of C24), hips stay up, feet together, only the top knee opens
+  X.H12 = { yaw: -24, pitch: 13, skip: ['band2'], post: J => { const w = J.tw, A = ANIMV.jointsAt('C24', 1, 1, 0).sh, B = ANIMV.jointsAt('H12', 0, 0, 0).sh; for (const k in J) if (Array.isArray(J[k]) && !/lat$/.test(k)) J[k] = add(J[k], [A[0] - B[0], B[1] - A[1], 0]); J.tw = 1; X.C24.post(J); J.tw = w; const F = J.nf, u = norm(sub(F, J.nhp)), k = sub(J.nk, J.nhp), p0 = norm(sub(k, mul(u, dot(k, u)))), a = 52 * w * RAD; leg(J, 'n', F, add(mul(p0, Math.cos(a)), mul(cross(p0, u), Math.sin(a)))); J.nt = add(J.nf, [5, 0, -8.6]); },
+    props: ({ J, K, strap }) => strap(mix(J.nhp, J.nk, .76), mix(J.fhp, J.fk, .76), 7.6, norm(sub(mix(J.nk, J.fk, .5), J.hip)), K.ac) };
+  // on the belly: chest and hands just off the floor, chin in, thumbs up
+  X.H21 = { yaw: 44, pitch: 17, cue: ['ch'], post: J => { const w = J.tw; prone(J, lr(1, 5, w), lr(2, 19, w), lr(-4, 6, w)); J.ch = add(J.sh, [-4, 3, 30]);   // arrow beside the chest, not over the head
+    two((s, g) => { const d = dr(lr(-6.3, -9.5, w), 180 - g * 14); J[s + 'e'] = add(J[s + 's'], mul(d, 30)); J[s + 'h'] = add(J[s + 's'], mul(d, 56)); thumbUp(J, s, d); }); } };
+  // feet on a chair, hips and knees 90 degrees; the belly comes up with the breath, hands on it, shoulders still
+  X.S03 = { yaw: -30, pitch: 18, skip: ['box'], post: J => { const w = J.tw; torso(J, [0, 10, 0], 180, 180, { head: 178 }); J.air = w; two((s, g) => { J[s + 'k'] = [3, 55.9, g * 8.5]; J[s + 'f'] = [46.6, 50.5, g * 8.5]; J[s + 't'] = add(J[s + 'f'], [1.5, 9.9, 0]); arm(J, s, [-25, 22.5 + 6 * w, g * 8], [0, -.3, g]); J[s + 'hd'] = [norm([.25, 0, -g]), [0, 1, 0]]; }); },
+    props: ({ K, box, rod }) => seat(26, 66, -22, 22, 45, K, box, rod) };
+  // ball between the knees: squeeze, so it gets narrower
+  X.H24 = { yaw: 54, pitch: 20, skip: ['circ'], post: J => { torso(J, [0, 10, 0], 180, 180, { head: 178 }); two((s, g) => { arm(J, s, [-6, 4, g * 24], [0, -1, g]); leg(J, s, [44, 4, g * 11], [0, 1, 0], [1, 0, g * .1]); J[s + 'k'][2] = g * lr(15, 11.4, J.tw); }); },
+    props: ({ J, K, ellipsoid }) => { const w = J.tw; ellipsoid(add(mix(J.nk, J.fk, .5), [1, 0, 0]), [0, 0, 1], [0, 1, 0], [1, 0, 0], lr(9.4, 5.8, w), lr(9.4, 11, w), lr(9.4, 11, w), () => K.ac, 18, 24); } };
+  // lower back flat on the floor, shoulder blades off, arms beside the ears, legs long
+  X.C06 = { yaw: 36, pitch: 16, post: J => { const w = J.tw, a = 17 * w; torso(J, [0, 10, 0], 180, 180 - a, { head: 180 - a * 1.4 }); two((s, g) => { const d = dr(lr(-3, 22, w)), u = norm(add(dr(lr(185, 156, w)), [0, 0, -g * .06])); J[s + 'k'] = add(J[s + 'hp'], mul(d, 46)); J[s + 'f'] = add(J[s + 'hp'], mul(d, 90)); J[s + 't'] = add(J[s + 'f'], mul(norm(add(d, [-d[1], d[0], 0])), 10));
+    J[s + 'e'] = add(J[s + 's'], mul(u, 30)); J[s + 'h'] = add(J[s + 's'], mul(u, 56)); }); } };
+  // star reach: standing knee bends above its foot, the free foot taps in front, to the side and behind (lines on the floor)
+  const TAP = [[[4, 8, 9], [1, -.2, 0], [0, 91, 90]], [[44, 7.5, 2], [1, -.35, 0], [-7, 81, 84]], [[2, 7.5, 46], [1, -.35, .1], [-6, 81, 80]], [[-47, 11.5, 5], [.6, -.8, 0], [-2, 82, 70]]];   // foot, toe, [hip x, hip y, trunk angle]
+  X.S02 = { yaw: 52, pitch: 22, cue: ['nf'], disc: [0, 66], post: (J, f) => { const A = TAP[f.k0], B = TAP[f.k1], q = A.map((v, i) => mix(v, B[i], f.e)); torso(J, [q[2][0], q[2][1], lr(0, -6, f.k0 || f.k1 ? (f.k1 ? f.e : 1 - f.e) : 0)], q[2][2], q[2][2], { head: 88 }); leg(J, 'f', [0, 4, -9], [1, 0, 0]); leg(J, 'n', add(q[0], [0, f.k0 === f.k1 ? 0 : 4 * Math.sin(Math.PI * f.e), 0]), [1, .2, .1], q[1]); onHips(J); },
+    props: ({ K, rod }) => { const c = [3, .6, -7]; TAP.slice(1).forEach(([p]) => { const d = norm([p[0] - c[0], 0, p[2] - c[2]]); rod(add(c, mul(d, 18)), add(c, mul(d, 66)), .9, K.ac); }); } };
+  // split stance, feet stay in place, rear heel up; the rear knee stops just above the floor (anim.js puts it on the floor)
+  X.L11 = { yaw: 36, pitch: 11, post: J => { torso(J, [0, lr(79, 56, J.tw), 0], 90, 90); leg(J, 'n', [45, 4, 9], [1, 1, 0]); leg(J, 'f', [-51, 13, -9], [.3, -1, 0], [.35, -.94, 0]); hang(J); } };
+  // Y, T and W seen from above, feet in front, so the letters stand upright: forehead on a towel, trunk still, only the arms come up, thumbs to the ceiling
+  const YTW = [[62, -7, 62, -7], [34, 13, 34, 13], [92, 11, 92, 11], [126, 9, 40, 11]];   // upper arm: outwards, up; forearm: outwards, up
+  X.R01 = { yaw: -76, pitch: 52, cue: ['nh', 'fh'], post: (J, f) => { prone(J, 2, 2, -3); const q = YTW[f.k0].map((v, i) => lr(v, YTW[f.k1][i], f.e)); two((s, g) => { const u = dr(q[1], g * q[0]), v = dr(q[3], g * q[2]); J[s + 'e'] = add(J[s + 's'], mul(u, 30)); J[s + 'h'] = add(J[s + 'e'], mul(v, 26)); thumbUp(J, s, v); }); },
+    props: ({ J, K, box }) => box(J.head[0] - 9, J.head[0] + 12, .8, 2.6, -11, 11, K.ac) };
+
+  /* the drawings of anim.js that show the movement wrong (hip goes back, heel comes up, hands let go of the table): solid figure in the library and the exercise sheet too (Vic 17-12-2026) */
+  const WRONG = ['M05', 'M13', 'M16', 'R19'];
+
   /* ---------- guided mode: canvas instead of the svg of anim.js, same classes, same loop position ---------- */
-  const key = (id, side) => id !== 'C31' ? id : side === 'L' ? 'C31_L' : side === 'R' ? 'C31_R' : 'C31_3', has = id => !!X[key(id)], FRAME = 1000 / 30, SLOW = 33;
+  const key = (id, side) => id === 'C31' || id === 'M06' ? `${id}_${side === 'L' || side === 'R' ? side : 3}` : id === 'H04' ? 'H04_2' : id, has = id => !!X[key(id)], FRAME = 1000 / 30, SLOW = 33;
   const mq = q => { try { return matchMedia(q); } catch (e) { return { matches: false }; } }, mDark = mq('(prefers-color-scheme: dark)'), mStill = mq('(prefers-reduced-motion: reduce)');
   let slow = false, running = false, last = -1e9, cnt = 0, late = 0;
   const box0 = () => document.getElementById('guided');
@@ -394,38 +482,39 @@ const FIG3 = (() => {
     if (!has(id) || slow || !init()) return '';
     const k = key(id, o.side); let b; try { b = bounds(k, ...view(k)); } catch (e) { return ''; }
     const cap = /\bcap\b/.test(cls), ar = Math.min(2.4, Math.max(.8, (b[1] - b[0] + 8) / (b[3] - b[2] + 8 + (cap ? 20 : 0))));
-    return `<canvas class="fig3 ${cls}" data-f3="${id}"${o.side ? ` data-side="${o.side}"` : ''}${o.secs === false ? ' data-secs="0"' : ''} style="aspect-ratio:${ar.toFixed(3)}" aria-hidden="true"></canvas>`;
+    return `<canvas class="fig3 ${cls}" data-f3="${id}"${o.side ? ` data-side="${o.side}"` : ''}${o.secs === false ? ' data-secs="0"' : ''}${o.tight ? ' data-t="1"' : ''}${o.pose ? ` data-pose="${o.pose}"` : ''} style="aspect-ratio:${ar.toFixed(3)}" aria-hidden="true"></canvas>`;
   }
+  const lib = (id, cls, o = {}) => WRONG.includes(id) ? fig(id, cls, { ...o, ...(/\bstill\b/.test(cls) ? { pose: 1 } : {}) }) : '';   // library (still: end position, as in anim.js) and exercise sheet
   function toOld() {   // put the svg figure back for every canvas on the screen
-    const g = box0(); if (!g) return;
-    g.querySelectorAll('canvas.fig3').forEach(el => { const still = el.classList.contains('still'); el.outerHTML = ANIMV.svg(el.dataset.f3, [...el.classList].filter(c => c !== 'fig3').join(' '), { tight: true, secs: el.dataset.secs !== '0', ...(still ? { pose: 0 } : {}) }); });
+    document.querySelectorAll('canvas.fig3').forEach(el => { const still = el.classList.contains('still'); el.outerHTML = ANIMV.svg(el.dataset.f3, [...el.classList].filter(c => c !== 'fig3').join(' '), { tight: el.dataset.t === '1', secs: el.dataset.secs !== '0', ...(still ? { pose: +(el.dataset.pose || 0) } : {}) }); });
   }
   const cx2 = document.createElement('canvas').getContext('2d');
   const capW = (id, secs) => { cx2.font = '700 15px Poppins,system-ui,sans-serif'; return 48 + Math.ceil(Math.max(...ANIMV.timeline(id).steps.filter(s => s.lab).map(s => cx2.measureText(t('al_' + s.lab) + (secs && s.d >= 1.5 ? ' · 8 s' : '')).width), 0)); };   // widest caption of this loop
   function paint(el, ts) {
-    const id = key(el.dataset.f3, el.dataset.side), still = el.classList.contains('still'), theme = mDark.matches ? 'dark' : 'light', size = `${theme}|${el.clientWidth}x${el.clientHeight}`; let f, sig = size, txt = '';
+    const id = key(el.dataset.f3, el.dataset.side), still = el.classList.contains('still'), capt = el.classList.contains('cap'), ks = +(el.dataset.pose || 0), theme = mDark.matches ? 'dark' : 'light', size = `${theme}|${el.clientWidth}x${el.clientHeight}`; let f, sig = size, txt = '';
     if (!el.clientWidth) return;
-    if (still) f = { k0: 0, k1: 0, e: 0 };
+    if (still) f = { k0: ks, k1: ks, e: 0 };
     else if (mStill.matches) f = { k0: 0, k1: 0, e: 0, gk: ANIM[id].tempo[0].to || 1, af: 0 };   // reduced motion: start position + path
-    else { f = ANIMV.frameAt(id, ts / 1000 / ANIMV.timeline(id).period); const s = Math.max(1, Math.ceil(f.left - 1e-6)); if (f.st.lab) txt = t('al_' + f.st.lab) + (el.dataset.secs !== '0' && f.st.d >= 1.5 ? ` · ${s} s` : ''); sig += `|${f.i}|${f.e.toFixed(4)}|${txt}`; }
+    else { f = ANIMV.frameAt(id, ts / 1000 / ANIMV.timeline(id).period); const s = Math.max(1, Math.ceil(f.left - 1e-6)); if (capt && f.st.lab) txt = t('al_' + f.st.lab) + (el.dataset.secs !== '0' && f.st.d >= 1.5 ? ` · ${s} s` : ''); sig += `|${f.i}|${f.e.toFixed(4)}|${txt}`; }
     if (el._k === sig) return; el._k = sig;   // nothing changes during a hold
     const t0 = performance.now(); let good = false;
-    try { good = draw(el, id, f, { theme, arrow: !still, cap: still ? 0 : capW(id, el.dataset.secs !== '0'), txt }); } catch (e) { ok = false; }
+    try { good = draw(el, id, f, { theme, arrow: !still, cap: still || !capt ? 0 : capW(id, el.dataset.secs !== '0'), txt }); } catch (e) { ok = false; }
     if (!good) return toOld();
     if (!still && ++cnt > 15) { if (performance.now() - t0 > SLOW) late++; if (cnt === 75) { if (late > 30) { slow = true; toOld(); } cnt = 15; late = 0; } }   // most pictures too slow for 30 a second: old figure until the app restarts (one hiccup does not count)
   }
   function loop(ts) {
-    running = false; const g = box0(); if (!g || g.hidden || document.hidden) return;
-    const c = g.querySelectorAll('canvas.fig3'); if (!c.length) return;
-    if (ts - last >= FRAME - 2) { last = ts; c.forEach(el => paint(el, ts)); }
-    if (!mStill.matches && g.querySelector('canvas.fig3:not(.still)')) kick();
+    running = false; if (document.hidden) return;
+    const c = [...document.querySelectorAll('canvas.fig3')].filter(el => el.clientWidth); if (!c.length) return;   // not on the screen (guided mode or sheet closed): no work
+    const due = ts - last >= FRAME - 2 || c.some(el => !el._k); if (due) { last = ts; c.forEach(el => paint(el, ts)); }   // a new canvas is drawn at once
+    if (!due || !mStill.matches && c.some(el => el.isConnected && !el.classList.contains('still'))) kick();
   }
   function kick() { if (!running) { running = true; requestAnimationFrame(loop); } }
   if (box0()) {   // a new step: draw before the browser shows it, then keep moving
     new MutationObserver(() => { const g = box0(); if (g.hidden) return; const c = [...g.querySelectorAll('canvas.fig3')]; if (c.some(el => !el._k)) { last = performance.now(); c.forEach(el => { if (!el._k) paint(el, last); }); } if (c.length) kick(); }).observe(box0(), { childList: true, subtree: true });
+    new MutationObserver(() => { if ([...document.querySelectorAll('canvas.fig3')].some(el => !el._k)) kick(); }).observe(document.body, { childList: true, subtree: true });   // library and exercise sheet
     document.addEventListener('visibilitychange', kick); window.addEventListener('resize', kick);
     [mDark, mStill].forEach(m => m.addEventListener && m.addEventListener('change', kick));
   }
-  return { has, fig, ids: () => [...new Set(Object.keys(X).map(k => k.split('_')[0]))], state: () => ({ ok, lost, slow }),
+  return { has, fig, lib, wrong: () => [...WRONG], ids: () => [...new Set(Object.keys(X).map(k => k.split('_')[0]))], state: () => ({ ok, lost, slow }),
     lift: (id, f) => lift(key(id), f), draw: (el, id, f, o) => draw(el, key(id), f, o), timeline: (id, side) => ANIMV.timeline(key(id, side)), frameAt: (id, c, side) => ANIMV.frameAt(key(id, side), c) };   // tools and tests
 })();
