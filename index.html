@@ -383,7 +383,7 @@ nav.tabs a[aria-current]{color:var(--accent)}
 .gmid .kind{font-family:var(--display);font-weight:700;font-size:16px;letter-spacing:.14em;text-transform:uppercase;color:var(--gacc)}
 /* v2.6.1: the figure row may shrink (minmax(0,auto)) and the figure never gets higher than its row, so the number is never printed over it */
 .gm-work{grid-template-rows:auto minmax(0,auto)}
-.gmid svg.gfig{width:min(92vw,520px);min-height:0;max-height:min(100%,clamp(150px,calc(100vh - 480px),40vh));background:var(--soft);border-radius:16px}
+.gmid svg.gfig,.gmid canvas.gfig{width:min(92vw,520px);min-height:0;max-height:min(100%,clamp(150px,calc(100vh - 480px),40vh));background:var(--soft);border-radius:16px}
 .gmid .num{display:flex;align-items:baseline;justify-content:center;gap:8px}
 .gmid .big{font-family:var(--display);font-weight:800;font-size:min(40vw,200px);line-height:.95;font-variant-numeric:tabular-nums}
 .gmid .big.sm{font-size:min(26vw,112px)}
@@ -397,7 +397,7 @@ nav.tabs a[aria-current]{color:var(--accent)}
 .upn{display:grid;gap:8px;justify-items:center;margin-top:12px;width:100%;max-width:520px}
 .upl{font-family:var(--display);font-weight:700;font-size:20px;letter-spacing:.08em;text-transform:uppercase;color:var(--gacc)}
 .upc{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center;text-align:left;background:color-mix(in srgb,var(--gfg) 7%,transparent);border-radius:16px;padding:10px;width:100%}
-.upc svg.thumb{width:clamp(96px,30vw,150px);max-height:150px;background:var(--soft);border-radius:12px}
+.upc svg.thumb,.upc canvas.thumb{width:clamp(96px,30vw,150px);max-height:150px;background:var(--soft);border-radius:12px}
 .upt{display:grid;gap:6px;min-width:0}
 .upt .exn{font-size:24px}
 .upt .cue{font-size:15px}
@@ -432,7 +432,7 @@ nav.tabs a[aria-current]{color:var(--accent)}
   .gmid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:24px}
   .gm-work{grid-template-rows:none}
   .gmid>*{grid-column:2}
-  .gmid>svg.gfig{grid-column:1;grid-row:1 / span 8;align-self:center;width:100%;max-height:calc(100vh - 160px)}
+  .gmid>svg.gfig,.gmid>canvas.gfig{grid-column:1;grid-row:1 / span 8;align-self:center;width:100%;max-height:calc(100vh - 160px)}
   .gm-rest>*{grid-column:1}
   .gm-rest>.upn{grid-column:2;grid-row:1 / span 6;margin-top:0;align-self:center}
   .gmid .big{font-size:min(30vh,140px)}
@@ -471,6 +471,7 @@ nav.tabs a[aria-current]{color:var(--accent)}
 <script src="exercises.js"></script>
 <script src="engine.js"></script>
 <script src="anim.js"></script>
+<script src="fig3d.js"></script>
 <script src="key.js"></script>
 <script src="access.js"></script>
 <script src="group.js"></script>

@@ -1,7 +1,7 @@
 'use strict';
 /* DynamCore – user interface. Data: exercises.js, engine.js, i18n.js. Everything is stored on this phone only. */
 
-const VERSION = '2.8.0';
+const VERSION = '2.9.0';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -1015,6 +1015,8 @@ function tick() {
     const b = $('#guided .big'); if (b && b.textContent !== String(left)) b.textContent = left;
   }
 }
+/* v2.9: guided mode shows the solid figure (fig3d.js) for the exercises it has; otherwise, or when the phone cannot draw it, the figure of anim.js */
+const gFig = (id, cls, o) => (typeof FIG3 !== 'undefined' && FIG3.fig(id, cls, o)) || ANIMV.svg(id, cls, o);
 function render() {
   const s = G.steps[G.i]; if (!s) return;
   const el = $('#guided');
@@ -1027,7 +1029,7 @@ function render() {
   if (s.kind === 'work') {
     const e = EXMAP[s.id];
     mid = `<div class="kind">${t('blk_' + s.blk)}${s.side ? ' · ' + (s.side === 'L' ? t('g_left') : t('g_right')) : ''}</div>
-      ${ANIMV.svg(s.id, 'gfig cue cap', { tight: true, secs: !s.timed })}<div class="num"><span class="big${ANIMV.has(s.id) ? ' sm' : ''}">${s.timed ? left : s.dose.n}</span><span class="unit">${s.timed ? t('sec') : t('reps')}</span></div>
+      ${gFig(s.id, 'gfig cue cap', { tight: true, secs: !s.timed, side: s.side })}<div class="num"><span class="big${ANIMV.has(s.id) ? ' sm' : ''}">${s.timed ? left : s.dose.n}</span><span class="unit">${s.timed ? t('sec') : t('reps')}</span></div>
       <div class="exn">${esc(exName(s.id))}</div>${s.cue ? `<div class="cue icue">${esc(cueText(s.id, s.cue))}</div>` : ''}<div class="cue">${esc(e.cue[lang()][0])}</div>
       ${nextWork && nextWork.id !== s.id ? `<div class="nxt">${t('g_upnext')}: ${esc(exName(nextWork.id))}</div>` : ''}`;
     if (!s.timed) act = `<button class="gdone" data-act="gnext" data-v="done">${t('g_done_btn')}</button>`;   // fixed place, full width, above the bottom bar
@@ -1055,7 +1057,7 @@ function render() {
 function upNext(id) {
   const e = EXMAP[id]; if (!e) return '';
   const mine = e.eq.filter(x => (P.eq || []).includes(x)), eq = mine.length ? mine : e.eq;
-  return `<div class="upn"><span class="upl">${t('g_upnext')}</span><div class="upc">${ANIMV.svg(id, 'still thumb', { tight: true, pose: 0 })}
+  return `<div class="upn"><span class="upl">${t('g_upnext')}</span><div class="upc">${gFig(id, 'still thumb', { tight: true, pose: 0 })}
     <div class="upt"><div class="exn">${esc(exName(id))}</div>${eqIcons(eq, true)}<div class="cue">${esc(e.cue[lang()][0])}</div></div></div></div>`;
 }
 function prevWork() { let j = G.i - 1; if (G.steps[G.i] && G.steps[G.i].kind !== 'work') { while (j >= 0 && G.steps[j].kind !== 'work') j--; } else { while (j >= 0 && G.steps[j].kind !== 'work') j--; } return j; }
