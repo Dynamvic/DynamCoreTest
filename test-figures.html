@@ -485,23 +485,21 @@ nav.tabs a[aria-current]{color:var(--accent)}
 <div id="tst" style="position:fixed;inset:0;z-index:99;background:#0B0C0E;color:#F2F3F5;padding:calc(28px + env(safe-area-inset-top,0px)) 20px 28px;overflow:auto;font:16px/1.5 Inter,system-ui,sans-serif"></div>
 <script>
 (() => {
-  const IDS = ['C31', 'H09', 'C01', 'C02', 'H15', 'L02', 'P04', 'C05', 'C04', 'C03'], el = document.getElementById('tst'), n1 = x => x.toFixed(1).replace('.', ',');
+  const B2 = ['H01', 'H02', 'H11', 'H03', 'H07', 'H22', 'L15', 'R19', 'C24', 'M01', 'M13', 'M05', 'M04', 'M16', 'M07', 'M18', 'M09', 'M08', 'M12', 'M14'], B1 = ['C31', 'H09', 'C01', 'C02', 'H15', 'L02', 'P04', 'C05', 'C04', 'C03'], el = document.getElementById('tst'), n1 = x => x.toFixed(1).replace('.', ',');
   const B = 'display:block;width:100%;min-height:56px;margin:12px 0;border:0;border-radius:14px;background:#7D98FF;color:#0B0D14;font:700 18px Poppins,system-ui,sans-serif';
   let m, kind, t0, at, lastEnd;
   const reset = () => { m = { n: 0, sum: 0, max: 0, late: 0, gaps: 0 }; lastEnd = 0; };
   const fa = ANIMV.frameAt; ANIMV.frameAt = (...a) => { at = performance.now(); return fa(...a); };
   const di = CanvasRenderingContext2D.prototype.drawImage; CanvasRenderingContext2D.prototype.drawImage = function (...a) { const r = di.apply(this, a), now = performance.now(); if (this.canvas.classList.contains('still')) at = 0; if (at) { const d = now - at; m.n++; m.sum += d; m.max = Math.max(m.max, d); if (d > 33) m.late++; at = 0; } return r; };
-  const menu = res => { el.hidden = false; el.innerHTML = `<h1 style="font:800 26px Poppins,system-ui,sans-serif;margin:0 0 8px">Figure test v${VERSION}</h1>${res || '<p>All 10 exercises, 3 rounds, 45 s + 15 s rest = 30 min. It runs by itself. Your own data is not read or changed.</p><p><b>Battery:</b> write down the battery % before and after each run. Same brightness, not on the charger.</p>'}
-      <button style="${B}" data-k="new">Start: new figure (30 min)</button><button style="${B}" data-k="old">Start: current figure (30 min)</button><button style="${B};background:#2E3036;color:#F2F3F5" data-k="quick">Quick look: new figure (2 min)</button>`; };
-  const fig = FIG3.fig;
-  finishGuided = () => { stopGuided(); const min = (Date.now() - t0) / 60000, st = FIG3.state(); menu(`<p><b>${kind === 'old' ? 'Current figure' : 'New figure'}, ${n1(min)} min.</b> Write down the battery % now.</p>${kind === 'old' ? '' : `<p>${m.n} pictures, on average <b>${n1(m.n ? m.sum / m.n : 0)} ms</b> each, slowest ${n1(m.max)} ms, ${n1(m.n ? 100 * m.late / m.n : 0)} % above 33 ms.<br>Switched to the old figure: <b>${st.slow ? 'yes, too slow' : st.ok === false ? 'yes, no 3D' : 'no'}</b>.</p>`}`); };
+  const menu = res => { el.hidden = false; el.innerHTML = `<h1 style="font:800 26px Poppins,system-ui,sans-serif;margin:0 0 8px">Figure test v${VERSION}</h1>${res || '<p><b>Look at each figure:</b> 60 s per exercise. Tap <b>Sla over</b> for the next one, <b>Vorige</b> to go back.</p><p><b>30 min (optional):</b> all 30 figures, 45 s + 15 s rest. It runs by itself. Write down the battery % before and after.</p><p>Your own data is not read or changed.</p>'}
+      <button style="${B}" data-k="look">Look at the 20 new figures</button><button style="${B};background:#2E3036;color:#F2F3F5" data-k="new">Let all 30 run (30 min)</button>`; };
+  finishGuided = () => { stopGuided(); const min = (Date.now() - t0) / 60000, st = FIG3.state(); menu(`<p><b>Done, ${n1(min)} min.</b></p>${`<p>${m.n} pictures, on average <b>${n1(m.n ? m.sum / m.n : 0)} ms</b> each, slowest ${n1(m.max)} ms, ${n1(m.n ? 100 * m.late / m.n : 0)} % above 33 ms.<br>Switched to the old figure: <b>${st.slow ? 'yes, too slow' : st.ok === false ? 'yes, no 3D' : 'no'}</b>.</p>`}`); };
   el.addEventListener('click', ev => { const b = ev.target.closest('[data-k]'); if (!b || !window.MEMOK) return; kind = b.dataset.k; reset();
-    FIG3.fig = kind === 'old' ? () => '' : fig;
     P = Object.assign(defaultProfile(), { accepted: true, name: 'Test', lang: 'nl', level: 2, perWeek: 4, days: [0, 2, 4, 5], eq: ['db', 'band', 'miniband', 'roller'], voice: false, icuKey: '' });
     S = { weekOv: {}, logs: [], tests: [], suggest: null, hideInstall: true, challenges: [] }; migrateData(); UI.viewWeek = null;
-    const w = Math.max(1, curWeek()), q = kind === 'quick', W = q ? 10 : 45, R = q ? 2 : 15, N = q ? 1 : 3, steps = [];
+    const w = Math.max(1, curWeek()), q = kind === 'look', W = q ? 60 : 45, IDS = q ? B2 : [...B2, ...B1], steps = [];
     UI.sess = { w, key: weekPlan(P, S, w).slots.find(x => x.type !== 'GROUP').key };
-    for (let r = 1; r <= N; r++) IDS.forEach((id, i) => { if (steps.length) steps.push({ kind: 'rest', dur: R, next: { id } }); steps.push({ kind: 'work', id, dose: { k: 't', n: W }, side: id === 'C31' && r < 3 ? (r === 1 ? 'L' : 'R') : null, timed: true, dur: W, blk: 'main', round: r, rounds: N, ex: i + 1 }); });
+    IDS.forEach((id, i) => { if (steps.length && !q) steps.push({ kind: 'rest', dur: 15, next: { id } }); steps.push({ kind: 'work', id, dose: { k: 't', n: W }, side: null, timed: true, dur: W, blk: 'main', round: 1, rounds: 1, ex: i + 1 }); });
     startGuided(resolveSession()); G.steps = steps; G.i = 0; G.exTotal = IDS.length; G.dn = {}; enter(true); render(); t0 = Date.now(); el.hidden = true; });
   menu();
 })();
