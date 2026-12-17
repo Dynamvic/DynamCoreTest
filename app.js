@@ -1,7 +1,7 @@
 'use strict';
 /* DynamCore – user interface. Data: exercises.js, engine.js, i18n.js. Everything is stored on this phone only. */
 
-const VERSION = '2.7.0';
+const VERSION = '2.8.0';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -29,7 +29,8 @@ let S = Object.assign({ weekOv: {}, logs: [], tests: [], suggest: null, hideInst
    gets both from week 1. A week from grpFrom with "geen groepssessie" set by an older version gets its replacement once.
    v2.6 (data version 6, coach 16-12-2026): S.legFrom = first plan week in which leg sessions never drop a round in a build week
    = next week; S.libFrom = first week with the new leg exercises (and light weights at level 1) = start of the next block, so
-   the exercises of the running block stay. A new plan gets both from week 1; "Herstart plan" brings both to the restart week. */
+   the exercises of the running block stay. A new plan gets both from week 1; "Herstart plan" brings both to the restart week.
+   v2.8 (data version 7, Vic 16-12-2026): S.seaFrom = first plan week with legs + core in season at 2 sessions a week = next week. */
 const nextBlockWeek = cw => { if (cw < 1) return 1; let w = cw + 1; while (weekInBlock(P, w) !== 0) w++; return w; };
 function firstV2Week() {
   const started = (S.logs || []).some(l => l && l.type && l.type !== 'GROUP');
@@ -44,7 +45,7 @@ function migrateData() {
   if (P && !Array.isArray(P.pauses)) P.pauses = [];
   if (!S.blkSwaps || typeof S.blkSwaps !== 'object' || Array.isArray(S.blkSwaps)) S.blkSwaps = {};
   if (!Array.isArray(S.morn)) S.morn = [];   // v2.5.0: days with a morning stretch
-  if (!P || !P.start) { S.dataV = 6; if (!Number.isFinite(S.engFrom)) S.engFrom = 1; ['grpFrom', 'prioFrom', 'legFrom', 'libFrom'].forEach(k => { if (!Number.isInteger(S[k])) S[k] = 1; }); return; }
+  if (!P || !P.start) { S.dataV = 7; if (!Number.isFinite(S.engFrom)) S.engFrom = 1; ['grpFrom', 'prioFrom', 'legFrom', 'libFrom', 'seaFrom'].forEach(k => { if (!Number.isInteger(S[k])) S[k] = 1; }); return; }
   repairSnaps(S, isDone);
   if (P.paused != null) { const wp = planWeekOf(P, P.paused); Object.keys(S.weekSnap).forEach(k => { if (+k > wp) delete S.weekSnap[k]; }); }
   routinesByDate();
@@ -64,6 +65,11 @@ function migrateData() {
     if (!Number.isInteger(S.legFrom)) S.legFrom = cw < 1 ? 1 : cw + 1;
     if (!Number.isInteger(S.libFrom)) S.libFrom = nextBlockWeek(cw);
     S.dataV = 6; if (P.icuKey) S.icuResend = true;   // future leg sessions change: re-send the plan once
+  }
+  if ((S.dataV || 0) < 7 || !Number.isInteger(S.seaFrom)) {
+    const cw = planWeekOf(P, today());
+    if (!Number.isInteger(S.seaFrom)) S.seaFrom = cw < 1 ? 1 : cw + 1;
+    S.dataV = 7; if (P.icuKey && +P.perWeek === 2) S.icuResend = true;   // only plans with 2 sessions a week can change
   }
 }
 /* ---------- v2.6.0: back after a break, restart (coach 16-12-2026) ----------
@@ -536,7 +542,7 @@ function vSession() {
   if (ses.test && !testDone(plan.w)) html += `<div class="card"><p><b>${t('with_test')}</b> <a href="#progress" data-act="gotest" data-w="${plan.w}">${t('go_test')}</a></p></div>`;
   if (ses.travel) html += `<p class="small muted">${t('travel_on')}</p>`;
   html += ses.blocks.map(b => `<section class="blk"><div class="bh"><span>${t('blk_' + b.k)}</span>${b.rounds > 1 || b.rest ? `<span class="muted">${restLine(b, ' · ')}</span>` : ''}</div>
-    <ol class="ex">${b.items.map(i => `<li><button class="exr" data-act="exinfo" data-id="${i.id}"><span class="n">${esc(exName(i.id))}${i.cue ? `<small class="cue">${esc(t(i.cue))}</small>` : ''}</span><span class="dose">${fmtDose(i.dose)}</span></button>${r.routine || ses.logged ? '' : `<button class="iconbtn sm" data-act="swapsheet" data-id="${i.id}" data-orig="${i.orig}" aria-label="${t('swap')}">${IC.swap}</button>`}</li>`).join('')}</ol></section>`).join('');
+    <ol class="ex">${b.items.map(i => `<li><button class="exr" data-act="exinfo" data-id="${i.id}"><span class="n">${esc(exName(i.id))}${i.cue ? `<small class="cue">${esc(ses.logged ? t(i.cue) : cueText(i.id, i.cue))}</small>` : ''}</span><span class="dose">${fmtDose(i.dose)}</span></button>${r.routine || ses.logged ? '' : `<button class="iconbtn sm" data-act="swapsheet" data-id="${i.id}" data-orig="${i.orig}" aria-label="${t('swap')}">${IC.swap}</button>`}</li>`).join('')}</ol></section>`).join('');
   const done = !r.routine && isDone(plan.w, slot.key);
   // v2.2: Start stays visible at the bottom of the screen (sticky above the tab bar); the Intervals.icu text is folded
   html += (done ? doneBlock(plan.w, slot.key, ses.type) : '') + `<div class="stickbar"><button class="btn wide big" data-act="guided">${IC.play}<span>${t('start_guided')}</span></button></div>
@@ -1022,7 +1028,7 @@ function render() {
     const e = EXMAP[s.id];
     mid = `<div class="kind">${t('blk_' + s.blk)}${s.side ? ' · ' + (s.side === 'L' ? t('g_left') : t('g_right')) : ''}</div>
       ${ANIMV.svg(s.id, 'gfig cue cap', { tight: true, secs: !s.timed })}<div class="num"><span class="big${ANIMV.has(s.id) ? ' sm' : ''}">${s.timed ? left : s.dose.n}</span><span class="unit">${s.timed ? t('sec') : t('reps')}</span></div>
-      <div class="exn">${esc(exName(s.id))}</div>${s.cue ? `<div class="cue icue">${esc(t(s.cue))}</div>` : ''}<div class="cue">${esc(e.cue[lang()][0])}</div>
+      <div class="exn">${esc(exName(s.id))}</div>${s.cue ? `<div class="cue icue">${esc(cueText(s.id, s.cue))}</div>` : ''}<div class="cue">${esc(e.cue[lang()][0])}</div>
       ${nextWork && nextWork.id !== s.id ? `<div class="nxt">${t('g_upnext')}: ${esc(exName(nextWork.id))}</div>` : ''}`;
     if (!s.timed) act = `<button class="gdone" data-act="gnext" data-v="done">${t('g_done_btn')}</button>`;   // fixed place, full width, above the bottom bar
   } else {
@@ -1257,7 +1263,7 @@ document.addEventListener('click', ev => {
     case 'wzfinish': {
       const d = UI.wz.d; d.start = DN.iso(DN.monday(DN.parse(d.start)));
       if (UI.wz.testMode === 'now') { d.level = levelFromTest(UI.wz.test) || 1; S.tests = [{ w: 1, d: today(), ...UI.wz.test }]; } else d.level = 1;
-      S.grpFrom = 1; S.prioFrom = 1; S.legFrom = 1; S.libFrom = 1; S.dataV = Math.max(S.dataV || 0, 6);   // v2.4/v2.6: a new plan uses the new rules from week 1
+      S.grpFrom = 1; S.prioFrom = 1; S.legFrom = 1; S.libFrom = 1; S.seaFrom = 1; S.dataV = Math.max(S.dataV || 0, 7);   // v2.4/v2.6: a new plan uses the new rules from week 1
       P = d; UI.wz = null; const pre = preStartSkips(); saveAll(); UI.viewWeek = null; location.hash = '#week'; route();
       if (pre.length) toast(t('prestart', { days: pre.length > 1 ? pre.slice(0, -1).join(', ') + ' ' + t('and') + ' ' + pre[pre.length - 1] : pre[0] }), false, 10000);
       break;
@@ -1537,7 +1543,7 @@ function checkBackup(o) {
   if (st.engFrom !== undefined && !(Number.isInteger(st.engFrom) && st.engFrom >= 1)) { delete st.engFrom; fixed++; }
   // v2.4: first weeks of the new group rules / base-phase order; replacement day + type per week
   if (st.rstUndo !== undefined && !(st.rstUndo && Number.isInteger(st.rstUndo.w) && Number.isInteger(st.rstUndo.legFrom) && Number.isInteger(st.rstUndo.libFrom))) { delete st.rstUndo; fixed++; }
-  ['grpFrom', 'prioFrom', 'legFrom', 'libFrom'].forEach(k => { if (st[k] !== undefined && !(Number.isInteger(st[k]) && st[k] >= 1)) { delete st[k]; fixed++; } });
+  ['grpFrom', 'prioFrom', 'legFrom', 'libFrom', 'seaFrom'].forEach(k => { if (st[k] !== undefined && !(Number.isInteger(st[k]) && st[k] >= 1)) { delete st[k]; fixed++; } });
   Object.values(st.weekOv).forEach(o => { if (!o || typeof o !== 'object' || (o.mk === undefined && o.mkT === undefined)) return;
     if (!(Number.isInteger(o.mk) && o.mk >= -1 && o.mk <= 6 && ['LEG', 'CORE', 'MOB'].includes(o.mkT))) { delete o.mk; delete o.mkT; fixed++; } });
   if (st.blkSwaps !== undefined && !(st.blkSwaps && typeof st.blkSwaps === 'object' && !Array.isArray(st.blkSwaps))) { st.blkSwaps = {}; fixed++; }
@@ -1545,6 +1551,9 @@ function checkBackup(o) {
   const ids = a => Array.isArray(a) && a.every(x => typeof x === 'string'), pr = a => Array.isArray(a) && a.every(x => Array.isArray(x) && x.length === 2 && typeof x[0] === 'string');
   st.logs.forEach(l => {
     if (l.part !== undefined && !(l.part && Number.isInteger(l.part.d) && Number.isInteger(l.part.n) && l.part.d >= 0 && l.part.n > 0 && l.part.d <= l.part.n && pr(l.part.sk))) { delete l.part; fixed++; }
+    // v2.8: weights (kg per exercise)
+    if (l.kg !== undefined) { const g = {}, o = l.kg && typeof l.kg === 'object' && !Array.isArray(l.kg) ? l.kg : null; if (o) Object.keys(o).forEach(k => { if (kgOk(o[k])) g[k] = o[k]; });
+      if (!o || Object.keys(g).length !== Object.keys(o).length) fixed++; if (Object.keys(g).length) l.kg = g; else delete l.kg; }
     if (l.pain !== undefined && !ids(l.pain)) { delete l.pain; fixed++; }
     if (l.sw !== undefined && !(pr(l.sw) && l.sw.every(x => typeof x[1] === 'string'))) { delete l.sw; fixed++; }
   });

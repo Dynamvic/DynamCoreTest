@@ -389,3 +389,15 @@ Object.assign(I18N.en, {
   unblock: 'Plan it again', unblock_d: 'This exercise is set to "never show again".', unblock_ok: 'The exercise can come back in your sessions.',
   dn_what: 'What you did', dn_part: '{a} of {b} done.', dn_notdone: 'Not done', dn_times: '{n} rounds', dn_more: 'and {n} others', dn_more1: 'and 1 other', dn_swapped: 'Swapped: {a} → {b}.', dn_pain: 'Pain: {x} (above 3 out of 10)'
 });
+
+/* ---------- v2.8.0: weights ---------- */
+Object.assign(I18N.nl, {
+  kg_hdr: 'Gewicht (mag leeg blijven)', kg_hint: 'Wat er op één dumbbell of kettlebell staat.', kg_hint_gym: 'Barbell of toestel: het totaal.', kg_last: 'Vorige keer {n} kg', kg_done: 'Gewicht',
+  kg_up: 'Vorige keer {n} kg. Neem vandaag iets zwaarder, nog 1–2 herhalingen over', kg_rir: 'Vorige keer {n} kg. Je houdt nog 2–3 herhalingen over',
+  kg_bad: 'Vul een gewicht in van 0,5 tot 300 kg, of laat het vak leeg.'
+});
+Object.assign(I18N.en, {
+  kg_hdr: 'Weight (may stay empty)', kg_hint: 'What it says on one dumbbell or kettlebell.', kg_hint_gym: 'Barbell or machine: the total.', kg_last: 'Last time {n} kg', kg_done: 'Weight',
+  kg_up: 'Last time {n} kg. Go a little heavier today, 1–2 reps in reserve', kg_rir: 'Last time {n} kg. Keep 2–3 reps in reserve',
+  kg_bad: 'Enter a weight from 0,5 to 300 kg, or leave the field empty.'
+});
