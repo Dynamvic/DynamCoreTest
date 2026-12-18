@@ -632,8 +632,9 @@ const FIG3 = (() => {
     post: J => { const w = J.tw; torso(J, [0, 52, 0], lr(4, 0, w), lr(4, -16, w), { roll: lr(30, -30, w), head: lr(-4, -40, w) }); two((s, g) => kneel(J, s, g)); arm(J, 'f', [58, 3.5, -17], [-1, 0, -.3]);
       const p = lr(90, -130, w) * RAD; arm(J, 'n', add(J.ns, [0, Math.max(5 - J.ns[1], 55 * Math.sin(p)), 55 * Math.cos(p)]), [-1, 0, 0]); } };
   // sits on the roller with the back of the thighs, hands on the floor behind with straight arms, hips up, legs long; the body rolls 20 cm, from the knee towards the buttock
-  X.F05 = { yaw: 30, pitch: 14, skip: ['roller'], post: J => { const x = lr(-10, 10, J.tw); torso(J, [x, 26, 0], 150, 150, { head: 128 });
-    two((s, g) => { arm(J, s, [-52, 3.5, g * 19], [-1, 0, g * .2]); leg(J, s, [x + 90, 26, g * 9], [0, 1, 0], [.45, .9, 0]); }); },
+  // v3.0.0 second round (Vic: "floating above the roll"): legs almost straight and sloping a little down, so the back of the thighs rests on the roller all through the roll
+  X.F05 = { yaw: 30, pitch: 14, skip: ['roller'], post: J => { const x = lr(-10, 10, J.tw); torso(J, [x, 26.5, 0], 150, 150, { head: 128 });
+    two((s, g) => { arm(J, s, [-52, 3.5, g * 19], [-1, 0, g * .2]); const u = norm([1, -.06, 0]); J[s + 'k'] = add(J[s + 'hp'], mul(u, 46)); J[s + 'f'] = add(J[s + 'hp'], mul(u, 90)); J[s + 't'] = add(J[s + 'f'], mul(norm([.45, .9, 0]), 10)); }); },   // straight legs
     props: ({ K, rod }) => rod([28, 9, -30], [28, 9, 30], 9, K.ac) };
   // skater hop: the body flies in an arc (about 12 cm high) from one leg to the other; legs and arms keep their length (the 2D mix shortened them, so the knee jumped forward)
   X.P07 = { yaw: 18, pitch: 10, post: (J, f) => { const m = f.k0 !== f.k1 ? Math.sin(Math.PI * f.e) : 0, F = { n: [J.nf[0], J.nf[1], 0], f: [J.ff[0], J.ff[1], 0] }, H = { n: [J.nh[0], J.nh[1], 4], f: [J.fh[0], J.fh[1], 4] };
@@ -648,7 +649,8 @@ const FIG3 = (() => {
   // the seat does not sink when the knees open (the 2D drawing lowers the body 10 cm): hips stay on the seat, feet on the foot rests; hands on the handles beside the seat
   X.H13 = { yaw: 20, pitch: 12, grip: true, post: J => { shift(J, [0, 70 - J.hip[1], 0]); two((s, g) => arm(J, s, [g * 26, 77, 7], [g * .4, -.2, -1])); },
     props: ({ K, rod }) => two((s, g) => { rod([g * 26, 66, 7], [g * 26, 82, 7], 1.8, K.box); rod([g * 26, 66, 7], [g * 20, 58, 2], 1.8, K.box); }) };
-  X.R13 = { yaw: 34, pitch: 12 };
+  // incline push-up (Vic: "hands are in the box"): the hands stay in one place ON the box (the 2D hands slid 7 cm and sank 1 cm); own box with its top just under the hands
+  X.R13 = { yaw: 34, pitch: 12, skip: ['box'], post: J => two((s, g) => arm(J, s, [49, 34, g * 18], [-1, .9, g * .6])), props: ({ K, box }) => box(34, 66, 0, 30.5, -32, 32, K.box) };
   X.R02 = { yaw: 36, pitch: 10 };
   X.S04 = { yaw: 58, pitch: 10, mat: KMAT, post: J => { kneelDown(J); two(s => kneelF(J, s)); together(J, [0, J.sh[1] - 13, lr(12, 50, J.tw)], [1, -.6, -.2]); } };   // on both knees, shins flat behind; hands together in front of the chest, pressed straight forward
   X.C16 = { yaw: 34, pitch: 16 };
@@ -657,6 +659,9 @@ const FIG3 = (() => {
   // (the 2D bench lay on the back of the legs), the heels under the ankle roller, the feet on the plate
   X.H19 = { yaw: 36, pitch: 12, cue: ['head'], skip: ['bench45'],
     post: J => { for (const k in J) if (Array.isArray(J[k]) && !/lat$/.test(k)) J[k] = add(J[k], [0, 24, 0]);   // pad at hip height (about 86 cm), so the head stays above the floor at the bottom
+      // v3.0.0 second round (Vic: "goes too far"): the trunk goes down to a right angle with the legs, not to vertical (the 2D drawing: about 122° of bending)
+      const el = (A, B) => Math.atan2(B[1] - A[1], B[0] - A[0]), aL = el(J.nf, J.hip), a = el(J.hip, J.sh), r = aL + (a - aL) * 1.4 / (aL + 1.4382) - a, rc = Math.cos(r), rs = Math.sin(r);
+      ['mid', 'sh', 'ns', 'fs', 'head'].forEach(k => { const p = sub(J[k], J.hip); J[k] = add(J.hip, [p[0] * rc - p[1] * rs, p[0] * rs + p[1] * rc, p[2]]); });
       const d = sub(J.sh, J.mid), L = V.len(d), m = mul(d, 30 / L - 1); ['sh', 'ns', 'fs', 'head'].forEach(k => { J[k] = add(J[k], m); });
       const c = add(mix(J.sh, J.mid, .3), mul(fwd(J), 11)), dn = norm(sub(J.mid, J.sh)); two((s, g) => arm(J, s, add(c, [0, 0, -g * 5]), add(dn, [0, 0, g * .6]))); },
     props: ({ J0, K, box, rod }) => { const A = J0.nf, B = J0.nhp, d = norm(sub(B, A)), q = [d[1], -d[0], 0], P0 = mix(A, B, .45), P1 = add(B, mul(d, 3)), Pm = add(mix(P0, P1, .5), mul(q, 15));   // q = towards the front of the legs (the person looks down)
@@ -713,7 +718,10 @@ const FIG3 = (() => {
   // Y-T-W lying on the ball: key 0 arms hanging, 1 = Y (forward and out), 2 = T (straight out to the side), 3 = W (elbows bent, hands out); feet wide
   // the ball (65 cm) stands on the floor under the belly (the 2D ball floated); legs long to the back, toes on the floor, feet wide
   X.R16 = { yaw: 24, pitch: 26, cue: ['nh'], skip: ['circ'],
-    props: ({ J0, K, ball }) => { const d = norm(sub(J0.sh, J0.hip)), n = [d[1], -d[0], 0], B = add(mix(J0.hip, J0.sh, .35), mul(n, 11)), R = B[1] / (1 - n[1]); ball([B[0] + n[0] * R, R, 0], R, K.ac); },
+    // v3.0.0 second round (Vic: "person is in the ball"): the largest ball on the floor that touches the belly without entering the trunk or the thighs (body surface: trunk 11 cm, thigh 9 cm from the bone line)
+    props: ({ J, K, ball }) => { const ds = (C, A, B) => { const v = sub(B, A), t = Math.max(0, Math.min(1, dot(sub(C, A), v) / dot(v, v))); return V.len(sub(C, add(A, mul(v, t)))); };
+      let best = [0, 0]; for (let x = J.hip[0] - 10; x <= lr(J.hip[0], J.sh[0], .55); x += 1) { let R = 34; while (R > 12) { const C = [x, R, 0]; if (ds(C, J.hip, J.sh) >= R + 11 && ds(C, J.nhp, J.nk) >= R + 9 && ds(C, J.fhp, J.fk) >= R + 9) break; R -= .5; } if (R > best[1]) best = [x, R]; }
+      ball([best[0], best[1], 0], best[1], K.ac); },
     post: (J, f) => { two((s, g) => leg(J, s, [J.hip[0] - 50, 12, g * 22], [0, -1, 0], [-.25, -.97, 0])); const td = norm(sub(J.sh, J.hip));
       two((s, g) => { const D = [[[0, -1, g * .07], 54], [add(td, [0, .3, g * .62]), 54], [[0, .15, g], 54], [[-.05, .2, g], 37]], A = D[f.k0], B = D[f.k1];
         arm(J, s, add(J[s + 's'], mul(norm(mix(norm(A[0]), norm(B[0]), f.e)), lr(A[1], B[1], f.e))), [-1, -.5, 0]); }); } };
