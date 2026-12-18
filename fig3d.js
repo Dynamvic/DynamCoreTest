@@ -1,6 +1,6 @@
 'use strict';
-/* DynamCore – solid figure (v2.9.0: 10 exercises, v2.10.0: 30, v2.11.0: 50; own work, owned by DynamVic). Guided mode draws the exercises
-   in X below with it; all other exercises keep the figure of anim.js, and so do the library and the exercise sheet, except the four in WRONG.
+/* DynamCore – solid figure (v2.9.0: 10 exercises, v2.10.0: 30, v2.11.0: 50, v2.12.0: 70; own work, owned by DynamVic). Guided mode draws the
+   exercises in X below with it; all other exercises keep the figure of anim.js, and so do the library and the exercise sheet, except the 15 in WRONG.
    It takes the approved 2D poses and tempo of anim.js unchanged (ANIMV.jointsAt / frameAt) and lifts them to 3D:
    - side view: near / far side get a real distance from the middle; a shortened limb (len) = the rest of its length goes outwards
    - front view: a shortened limb goes towards the viewer (or away, see X[id].back)
@@ -123,7 +123,7 @@ const FIG3 = (() => {
     grid(R, 26, (i, j) => { const [c, u, w, v] = rings[i], e = j / 26 * 2 * Math.PI; return add(c, add(mul(u, sup(Math.cos(e)) * v[1]), mul(w, sup(Math.sin(e)) * v[2] + v[3]))); }, t => t < .4 ? K.shorts : t > .965 ? K.skin : K.shirt);
     const front = mul(cross(d1, J.lat), sg);
     // neck and head (the darker hair shows which way the person looks)
-    const hu = norm(sub(J.head, J.sh)), hf = norm(sub(front, mul(hu, dot(front, hu)))), hl = cross(hu, hf), hc = J.head;
+    const hu = norm(sub(J.head, J.sh)), lk = J.look || front, hf = norm(sub(lk, mul(hu, dot(lk, hu)))), hl = cross(hu, hf), hc = J.head;
     rod(add(J.sh, mul(d1, 1)), mix(J.sh, hc, .75), 5, K.skin, 4.6);
     ellipsoid(hc, hl, hu, hf, 7.8, 10.8, 9.2, p => { const q = sub(p, hc), y = dot(q, hu) / 10.8, z = dot(q, hf) / 9.2; return y * .9 - z * .75 > .12 ? K.hair : K.skin; }, 26, 30);
     ellipsoid(add(hc, add(mul(hf, 8.9), mul(hu, -1.2))), hl, hu, hf, 1.5, 2.4, 1.9, () => K.skin, 8, 8);
@@ -230,7 +230,7 @@ const FIG3 = (() => {
     const a = ANIM[id], st = ANIMV.timeline(id).steps, Cm = cam(yaw, pitch, [0, 0, 0]); let b = [1e9, -1e9, 1e9, -1e9]; const pts = [];
     const take = (q, r) => { const p = Cm.p(q); b = [Math.min(b[0], p[0] - r), Math.max(b[1], p[0] + r), Math.min(b[2], p[1] - r), Math.max(b[3], p[1] + r)]; pts.push([p[0], p[1], r]); };
     const BONES = ['head-sh', 'sh-mid', 'mid-hip', 'ns-ne', 'ne-nh', 'fs-fe', 'fe-fh', 'nhp-nk', 'nk-nf', 'fhp-fk', 'fk-ff'].map(q => q.split('-'));
-    st.forEach(s => [0, .25, .5, .75, 1].forEach(e => { const J = lift(id, { k0: s.from, k1: s.to, e }); Object.keys(J).forEach(k => { if (Array.isArray(J[k]) && !/lat$|hd$/.test(k)) take(J[k], k === 'head' ? 13 : /h$/.test(k) && k !== 'sh' ? 12 : /^(hip|sh|mid)/.test(k) ? 12 : 8); });
+    st.forEach(s => [0, .25, .5, .75, 1].forEach(e => { const J = lift(id, { k0: s.from, k1: s.to, e }); Object.keys(J).forEach(k => { if (Array.isArray(J[k]) && !/lat$|hd$|look/.test(k)) take(J[k], k === 'head' ? 13 : /h$/.test(k) && k !== 'sh' ? 12 : /^(hip|sh|mid)/.test(k) ? 12 : 8); });
       BONES.forEach(([p, q]) => [.33, .67].forEach(x => take(mix(J[p], J[q], x), 7)));
       reset(); floor(id, J, K('dark')); props(id, J, K('dark')); for (let i = 0; i < P.length; i += 3) { take([P[i], Math.min(P[i + 1], 150), P[i + 2]], 0); if (P[i + 1] > 150) pts.push([...Cm.p([P[i], P[i + 1], P[i + 2]]), 0]); } }));
     b.pts = pts; return (frames[key] = b);
@@ -469,11 +469,76 @@ const FIG3 = (() => {
   X.R01 = { yaw: -76, pitch: 52, cue: ['nh', 'fh'], post: (J, f) => { prone(J, 2, 2, -3); const q = YTW[f.k0].map((v, i) => lr(v, YTW[f.k1][i], f.e)); two((s, g) => { const u = dr(q[1], g * q[0]), v = dr(q[3], g * q[2]); J[s + 'e'] = add(J[s + 's'], mul(u, 30)); J[s + 'h'] = add(J[s + 'e'], mul(v, 26)); thumbUp(J, s, v); }); },
     props: ({ J, K, box }) => box(J.head[0] - 9, J.head[0] + 12, .8, 2.6, -11, 11, K.ac) };
 
-  /* the drawings of anim.js that show the movement wrong (hip goes back, heel comes up, hands let go of the table): solid figure in the library and the exercise sheet too (Vic 17-12-2026) */
-  const WRONG = ['M05', 'M13', 'M16', 'R19'];
+  /* ---------- batch 4 (Vic 17-12-2026): the next 20, built from the cues in the same way ---------- */
+  const at3 = (f, v) => lr(v[f.k0], v[f.k1], f.e), fwd = J => cross(norm(sub(J.sh, J.mid)), [0, 0, 1]), beside = (J, k, z, x = 0, y = 0) => { J.ar = [J[k][0] + x, J[k][1] + y, z]; };
+  // at3 = value per pose (more than two poses); fwd = where the chest looks (person seen from the side); beside = arrow next to the body, not hidden inside it
+  // squat, d = depth (0 = standing, 1 = thighs level): feet a little apart and turned out, knees in line with the toes, heels on the floor, chest high
+  const squat = (J, d) => { torso(J, [lr(0, -26, d), lr(93, 46, d), 0], lr(90, 61, d), lr(90, 64, d), { head: lr(90, 78, d) }); two((s, g) => leg(J, s, [0, 4, g * 15], [1, 0, g * .36], [9, 0, g * 3.6])); };
+  X.L18 = { yaw: 52, pitch: 10, cue: ['ar'], post: J => { squat(J, J.tw); beside(J, 'hip', 25); two((s, g) => arm(J, s, add(J[s + 's'], [55, 1, -g * 3]), [0, -1, g * .3])); } };
+  X.L19 = { yaw: 52, pitch: 10, cue: ['ar'], post: (J, f) => { squat(J, at3(f, [0, 1, .48])); beside(J, 'hip', 25); const d = norm(sub(J.sh, J.mid)), u = fwd(J); two((s, g) => arm(J, s, add(J.sh, add(mul(d, -11), add(mul(u, 21), [0, 0, g * 3]))), [0, -1, g * .7])); } };
+  // heels on one towel: shoulder, hip and knee stay one line while the heels slide out, so the hips stay as high as they can
+  const heels = (J, x, y, t) => { const S = [-58, 10, 0], k = sub(bend(S, [x, y, 0], 106, 44, [0, 1, 0])[0], S), a = Math.atan2(k[1], k[0]) / RAD; torso(J, add(S, mul(dr(a), 60)), 180 + a, 180 + a, { head: 178 }); two((s, g) => { arm(J, s, [-4, 4, g * 22], [0, -1, g]); leg(J, s, [x, y, g * 9], [0, 1, 0], dr(t)); }); };
+  X.H27 = { yaw: 38, pitch: 14, skip: ['pad'], disc: [12, 92], cue: ['ar'], over: J => [J.nk, J.nhp, J.ns], post: (J, f) => { const w = at3(f, [0, .5, 1]); heels(J, lr(46, 84, w), 7, lr(30, 62, w)); beside(J, 'nf', 44, 0, -5); }, props: ({ J, K, box }) => box(J.nf[0] - 13, J.nf[0] + 9, 0, 1.6, -22, 22, K.ac) };
+  // one heel far away, knee a little bent; the free leg moves along with the pelvis, which stays level
+  X.H28 = { yaw: 40, pitch: 14, cue: ['ar'], over: J => [J.nk, J.nhp, J.ns], post: J => { const w = J.tw, H = [84, 6.2, 9], S = [-58, 10, 0], k = sub(bend(S, [H[0], H[1], 0], 106, 44, [0, 1, 0])[0], S), a = Math.atan2(k[1], k[0]) / RAD * w; torso(J, add(S, mul(dr(a), 60)), 180 + a, 180 + a, { head: 178 });
+      two((s, g) => arm(J, s, [-4, 4, g * 22], [0, -1, g])); leg(J, 'n', H, [0, 1, 0], dr(60)); J.fk = add(J.fhp, mul(dr(lr(84, 80, w)), 46)); J.ff = add(J.fk, mul(dr(2), 44)); J.ft = add(J.ff, mul(dr(88), 10)); beside(J, 'hip', 24, 4, 8); } };
+  // hinge, back flat, both weights hang under the shoulders and go up beside the waist, elbows along the body
+  X.R10 = { yaw: 36, pitch: 11, over: J => [J.hip, ext(J.hip, J.sh, .1)].map(p => add(p, mul(fwd(J), -14))), post: J => { const w = J.tw; torso(J, [-17, 89, 0], 32, 32, { head: 25 }); two((s, g) => { leg(J, s, [0, 4, g * 10], [1, 0, g * .15], [1, 0, g * .15]); arm(J, s, mix(add(J[s + 's'], [-1, -54.5, g * 3]), [8, 90, g * 21], w), [-1, .6, g * .25]); }); } };
+  // pose of S01 with the eyes closed
+  const lids = ({ J, K, rod }) => { const fr = cross(norm(sub(J.sh, J.mid)), J.lat), u = norm(sub(J.head, J.sh)), q = norm(sub(fr, mul(u, dot(fr, u)))), l = cross(u, q); [-1, 1].forEach(g => { const p = i => { const x = 3.1 * g + 1.8 * i, y = .9 + i * i; return add(J.head, add(mul(l, x), add(mul(u, y), mul(q, 9.2 * Math.sqrt(1 - (x / 7.8) ** 2 - (y / 10.8) ** 2) + .15)))); }; for (let i = -2; i < 2; i++) rod(p(i / 2), p((i + 1) / 2), .55, K.hair); }); };
+  X.S06 = { yaw: 66, pitch: 8, cue: [], post: J => X.S01.post(J), props: lids };
+  // the wall is beside the body: the hand stays on it, both feet stay in place (anim.js: hand and rear foot let go); not as deep as L11
+  X.L17 = { yaw: 36, pitch: 11, skip: ['wall'], cue: ['ar'], post: J => { torso(J, [0, lr(79, 63, J.tw), 0], 90, 90); leg(J, 'n', [45, 4, 9], [1, 1, 0]); leg(J, 'f', [-51, 13, -9], [.3, -1, 0], [.35, -.94, 0]); hang(J); arm(J, 'f', [14, 116, -45.5], [-.4, -1, 0]); J.fhd = [[0, 1, 0], [0, 0, 1]]; beside(J, 'hip', 36); },
+    props: ({ K, box }) => box(-78, 70, 0, 160, -51, -48, K.wall) };
+  // forearm plank, feet wide, hips level; one arm goes forward
+  X.C20 = { yaw: 40, pitch: 17, over: J => [J.nf, J.nhp, J.ns], post: J => { const w = J.tw, S = [60, 34.5, 0], a = Math.asin((S[1] - 12) / 150) / RAD, d = dr(a); torso(J, sub(S, mul(d, 60)), a, a, { head: a - 8 }); two((s, g) => { const u = norm([-d[0], -d[1], g * .16]); J[s + 'k'] = add(J[s + 'hp'], mul(u, 46)); J[s + 'f'] = add(J[s + 'hp'], mul(u, 90)); J[s + 't'] = add(J[s + 'f'], [2.6, -9.6, 0]); arm(J, s, [85.5, 4, g * 12], [-.3, -1, 0]); });
+      arm(J, 'n', mix([85.5, 4, 12], [116, 39.5, 17], w), [-.3, -1, .1]); } };
+  // on the side, hips and knees 90 degrees, knees stay together; the top arm opens, chest and eyes follow the hand
+  Object.defineProperty(ANIM, 'M02_2', { enumerable: false, value: { ...ANIM.M02, noground: false, props: [] } });
+  X.M02_2 = { yaw: 12, pitch: 46, mat: [-96, 62, -76, 66], post: J => { const w = J.tw, q = 66 * w * RAD, c = Math.cos(q), s = Math.sin(q), la = [0, c, -s]; J.hip = [0, 17.5, 0]; J.mid = [-30, lr(17, 15.5, w), -w]; J.mid2 = [-43, lr(17.5, 15, w), -2 * w]; J.sh = [-60, lr(18, 13.5, w), lr(2, -4, w)]; J.head = [-74.2, lr(13.4, 11.5, w), J.sh[2]]; J.hlat = [0, 1, 0]; J.lat = la; J.nhp = [0, 26, 0]; J.fhp = [0, 9, 0];
+      J.ns = add(J.sh, mul(la, 15)); J.fs = add(J.sh, mul(la, -12)); J.fs[1] = Math.max(6, J.fs[1]); J.fk = [0, 7.5, 46]; J.ff = [44, 5, 45]; J.ft = [46, 4.5, 54.8]; J.nk = [1, 19, 45.5]; J.nf = [45, 16, 44.5]; J.nt = [47, 15, 54.2]; arm(J, 'f', [-60, 4, 57.6], [-1, 0, 0]); J.fhd = [[0, 0, 1], [0, 1, 0]];
+      const p = lr(-22, 196.5, w) * RAD; J.ne = add(J.ns, mul([0, Math.sin(p), Math.cos(p)], 30)); J.nh = add(J.ns, mul([0, Math.sin(p), Math.cos(p)], 55.8)); const k = lr(0, 118, w) * RAD; J.look = [0, Math.sin(k), Math.cos(k)]; } };
+  // knees under the hips, 3 cm off the floor; hands, toes and back do not move
+  X.C09 = { yaw: 34, pitch: 6, cue: ['ar'], over: J => [J.hip, J.sh].map(p => add(p, [0, 15, 0])), post: J => { const w = J.tw; torso(J, [0, lr(52, 55.5, w), 0], lr(5.6, 2, w), lr(5.6, 2, w), { head: -6 }); two((s, g) => { J[s + 'k'] = [lr(2.4, 3, w), lr(6, 9.7, w), g * 10]; J[s + 'f'] = [-40.8, 13.2, g * 10]; J[s + 't'] = add(J[s + 'f'], [2.6, -9.6, 0]); arm(J, s, [60, 3.5, g * 17], [-1, 0, g * .3]); }); J.ar = [13, lr(3, 18, w), 14]; J.top = add(J.sh, [0, 12, 0]); } };   // top: room in the picture for the dashed line above the back
+  // sits with one buttock on the ball, that ankle on the other knee; hands and foot stay in place, the body rolls a few cm
+  X.F02 = { yaw: 34, pitch: 15, skip: ['ball'], post: J => { const x = lr(-3.5, 3.5, J.tw); torso(J, [x, 17, 0], 139, 141, { head: 128 }); leg(J, 'f', [50, 4, -10], [0, 1, 0]); const T = norm(sub(J.fk, J.fhp)); leg(J, 'n', add(J.fk, add(mul(T, -7), add(mul([-T[1], T[0], 0], 10.5), [0, 0, 1]))), [.4, .3, 1], [.2, .9, -.4]); two((s, g) => arm(J, s, [-53, 3.5, g * 24], [-1, 0, g * .3])); },
+    props: ({ J, K, ball }) => ball([J.hip[0] / 2 - 2, 5.5, 11], 5.5, K.ac) };
+  // the far leg makes a big step back, then the body goes straight down; front knee above the ankle, rear knee just above the floor
+  X.L08 = { yaw: 36, pitch: 11, disc: [-46, 80], cue: ['ar'], post: J => { const w = J.tw, v = Math.min(1, w * 1.35), q = v * v * (3 - 2 * v); torso(J, [lr(0, -45, w), lr(93, 56, w), 0], 90, 90); leg(J, 'n', [0, 4, 9], [1, lr(0, 1, w), 0]); leg(J, 'f', [lr(0, -96, q), lr(4, 13, q) + 6 * Math.sin(Math.PI * q), -9], mix([1, 0, 0], [.3, -1, 0], q), mix([1, 0, 0], [.35, -.94, 0], q)); hang(J); beside(J, 'hip', 28); } };
+  // elbows beside the body press down, chest and shoulders come just off the floor, lower back stays down
+  X.R20 = { yaw: 38, pitch: 17, grip: true, cue: ['pn', 'pf'], post: (J, f) => { const a = 9 * J.tw; torso(J, [0, 10, 0], 180, 180 - a, { head: 178 - a * .6 }); two((s, g) => { const E = [-32.3, 4, g * 25]; J[s + 'e'] = add(J[s + 's'], mul(norm(sub(E, J[s + 's'])), 30)); J[s + 'h'] = add(J[s + 'e'], [6.5, 25.2, 0]); J[s + 'hd'] = [[.25, .97, 0], [.97, -.25, 0]]; J['p' + s] = [-33, f.k0 ? 8 : lr(30, 8, f.e), g * 35]; leg(J, s, [46, 4, g * 9.5], [0, 1, 0], [1, 0, g * .1]); }); } };
+  // same couch and turn as H08, both feet on the floor, both hands hold the weight on the hip crease
+  X.H05 = { yaw: 34, pitch: 14, skip: ['box', 'db'], grip: true, cue: ['ar'], over: J => [J.nk, J.nhp, J.ns], post: J => { const w = J.tw, a = lr(35, 0, w), d = [Math.cos(a * RAD), -Math.sin(a * RAD), 0], m = [-d[1], d[0], 0], S = add([-50, 36, 0], add(mul(m, 10.8), mul(d, -10))); torso(J, add(S, mul(d, 60)), 180 - a, 180 - a, { head: lr(140, 160, w) });
+      J.kg = add(J.hip, add(mul(d, lr(-14, -2, w)), mul(m, lr(15.5, 14, w)))); beside(J, 'hip', 24, 0, -8); two((s, g) => { leg(J, s, [46.5, 4, g * 11], [0, 1, 0], [1, 0, g * .1]); arm(J, s, add(J.kg, add(mul(d, -3), [0, 0, g * 15])), [-.2, .3, g]); }); },
+    props: ({ J, K, box }) => { box(-92, -50, 0, 36, -34, 34, K.box); dumbbell(J.kg, [0, 0, 1], K, .95); } };
+  // toes stay on the chair, hands on the floor; the body is one plank that turns around the feet
+  X.R15 = { yaw: 34, pitch: 13, skip: ['box'], over: J => [J.nf, J.nhp, J.ns], post: J => { const a = Math.asin((lr(57, 27, J.tw) - 56) / 150) / RAD, d = dr(a), F = [-89, 56, 0]; torso(J, add(F, mul(d, 90)), a, a, { head: a - 6 }); two((s, g) => { J[s + 'f'] = add(F, [0, 0, g * 8]); J[s + 'k'] = add(J[s + 'f'], mul(d, 44)); J[s + 't'] = add(J[s + 'f'], [2.6, -9.6, 0]); arm(J, s, [54, 3.5, g * 27], [-1, .9, g * .6]); }); },
+    props: ({ K, box, rod }) => seat(-112, -72, -22, 22, 44, K, box, rod) };
+  // stands on one leg, sits down slowly on a high chair and gets up again; the other foot stays off the floor in front
+  X.L16 = { yaw: 40, pitch: 11, skip: ['box'], disc: [-12, 64], cue: ['ar'], post: J => { const w = J.tw; torso(J, [lr(-1, -40, w), lr(92, 58, w), lr(4, 2, w)], lr(90, 63, w), lr(90, 66, w), { head: lr(90, 80, w) }); leg(J, 'n', [0, 4, 8.5], [1, 0, 0]); const d = dr(lr(-52, -8, w)); J.fk = add(J.fhp, mul(d, 46)); J.ff = add(J.fhp, mul(d, 90)); J.ft = add(J.ff, mul([-d[1], d[0], 0], 10)); two((s, g) => arm(J, s, add(J[s + 's'], [55, 1, -g * 3]), [0, -1, g * .3])); beside(J, 'hip', 24); },
+    props: ({ K, box, rod }) => seat(-64, -24, -21, 21, 47.5, K, box, rod) };
+  // stick along the back: head, upper back and tailbone touch it; one hand behind the neck, one at the lower back; hips go back
+  const stick = J => { const d = norm(sub(J.sh, J.hip)), b = mul(fwd(J), -13.6); return k => add(add(J.hip, b), mul(d, k)); };
+  X.H20 = { yaw: -34, pitch: 11, skip: ['stick'], cue: ['ar'], post: J => { const w = J.tw, a = lr(90, 38, w); torso(J, [lr(0, -22, w), lr(92.6, 87.5, w), 0], a, a, { head: a + 8 }); two((s, g) => leg(J, s, [0, 4, g * 9.5], [1, 0, g * .1], [1, 0, g * .12])); const P = stick(J), d = norm(sub(J.sh, J.hip)), u = fwd(J); arm(J, 'f', add(P(69), [0, 0, -2]), add(mul(d, .45), add(mul(u, .35), [0, 0, -1]))); arm(J, 'n', add(P(17), [0, 0, 2]), add(mul(u, -.6), [0, 0, 1])); beside(J, 'hip', 24, 0, -4); J.top = P(87); },   // top: room in the picture for the end of the stick
+    props: ({ J, K, rod }) => { const P = stick(J); rod(P(-14), P(94), 1.5, K.ac); } };
+  // right hand and left knee work, left hand and right knee stay on the floor; elbow and knee meet under the belly, pelvis level
+  X.C30 = { yaw: 38, pitch: 11, cue: ['ne', 'fk'], post: J => { const w = J.tw; torso(J, [0, 52, 0], 5, 5, { head: lr(0, -14, w) }); kneel(J, 'n', 1); arm(J, 'f', [59, 3.5, -17], [-1, 0, -.2]);
+      const sw = (v, z, l) => mul(norm([Math.cos(v * RAD), Math.sin(v * RAD), z]), l), b = Math.sin(Math.PI * w); J.ne = add(J.ns, sw(lr(4, -127, w), lr(0, -.42, w), 30)); J.nh = add(J.ne, sw(lr(4, -26, w), lr(0, .1, w), 26)); J.fk = add(J.fhp, sw(lr(181, 323, w), lr(0, .12, w) - .3 * b, 46)); const q = lr(179, 197, w) - 14 * b; J.ff = add(J.fk, sw(q, lr(0, -.1, w), 44)); J.ft = add(J.ff, sw(q + lr(75, 30, w), 0, 10)); } };
+  // forearm and feet stay on the floor, hips stay up; the top arm goes under the body and opens again, the chest turns along
+  X.C15 = { yaw: -20, pitch: 10, over: J => [mix(J.nf, J.ff, .5), J.hip, J.sh].map(p => add(p, [0, 0, 14])), post: J => { const w = J.tw, a = 15.1 * RAD, up = [Math.sin(a), Math.cos(a), 0], d = [-Math.cos(a), Math.sin(a), 0], q = lr(-8, 80, w) * RAD, tn = k => add(mul(up, Math.cos(q * k)), [0, 0, Math.sin(q * k)]); J.sh = [-56.8, 50, 0]; J.hip = sub(J.sh, mul(d, 60)); J.mid = mix(J.hip, J.sh, .5); J.mid2 = mix(J.mid, J.sh, .45); J.head = add(J.sh, mul(norm(add(d, [0, .06, 0])), 15)); J.lat = tn(1); J.hlat = tn(.25);
+      J.ns = add(J.sh, mul(J.lat, 16)); J.fs = add(J.sh, mul(up, -16)); J.nhp = add(J.hip, mul(J.hlat, 8.5)); J.fhp = add(J.hip, mul(J.hlat, -8.5)); J.fe = [-61, 4.5, 0]; J.fh = [-63, 4, 26]; const A = sub(J.hip, mul(d, 90)); leg(J, 'n', add(A, mul(up, 4.5)), [0, 0, 1], [.2, -.1, 1]); leg(J, 'f', add(A, mul(up, -5)), [0, 0, 1], [.2, -.1, 1]);
+      const p = lr(92, -135, w) * RAD, R = lr(55.5, 50.4, w) - 6 * Math.sin(Math.PI * w); arm(J, 'n', add(J.ns, mul(norm([lr(.1, .42, w), Math.sin(p), Math.cos(p)]), R)), [0, -w, 1]); } };
+  // in a doorway: feet at the frame, body straight and leaning back, hands stay on the frame; elbows go back, chest to the door
+  X.R18 = { yaw: -34, pitch: 10, skip: ['wall'], grip: true, over: J => [J.nf, J.nhp, J.ns], post: J => { const a = lr(20, 4, J.tw), at = k => add([2, 4, 0], mul([-Math.sin(a * RAD), Math.cos(a * RAD), 0], k)); torso(J, at(90), 90 + a, 90 + a, { head: 90 + a * .5 }); two((s, g) => { J[s + 'f'] = add(at(0), [0, 0, g * 8.5]); J[s + 'k'] = add(at(44), [0, 0, g * 8.5]); J[s + 't'] = add(J[s + 'f'], [10, 0, g]); arm(J, s, [-2, 126, g * 37], [-1, -.4, g * .5]); }); },
+    props: ({ K, box }) => [-1, 1].forEach(g => { const z = (u, v) => g > 0 ? [u, v] : [-v, -u]; box(-5, 9, 0, 172, ...z(39, 45), K.box); box(-1, 5, 0, 172, ...z(45, 72), K.wall); }) };
+
+  /* the drawings of anim.js that show the movement wrong (hands or feet let go of the floor, wall, chair or table, the hip goes the wrong way, the stick lies in front, …): solid figure in the library and the exercise sheet too
+     (Vic 17-12-2026: M05, M13, M16 and R19 in v2.11.0, the others in v2.12.0) */
+  const WRONG = ['M05', 'M13', 'M16', 'R19', 'L17', 'H20', 'R18', 'R15', 'C15', 'C30', 'F02', 'M15', 'L07', 'C12', 'L11'];
 
   /* ---------- guided mode: canvas instead of the svg of anim.js, same classes, same loop position ---------- */
-  const key = (id, side) => id === 'C31' || id === 'M06' ? `${id}_${side === 'L' || side === 'R' ? side : 3}` : id === 'H04' ? 'H04_2' : id, has = id => !!X[key(id)], FRAME = 1000 / 30, SLOW = 33;
+  const ALIAS = { H04: 'H04_2', M02: 'M02_2' };   // own timeline or own ground instead of the one of anim.js
+  const key = (id, side) => id === 'C31' || id === 'M06' ? `${id}_${side === 'L' || side === 'R' ? side : 3}` : ALIAS[id] || id, has = id => !!X[key(id)], FRAME = 1000 / 30, SLOW = 33;
   const mq = q => { try { return matchMedia(q); } catch (e) { return { matches: false }; } }, mDark = mq('(prefers-color-scheme: dark)'), mStill = mq('(prefers-reduced-motion: reduce)');
   let slow = false, running = false, last = -1e9, cnt = 0, late = 0;
   const box0 = () => document.getElementById('guided');
