@@ -1,5 +1,5 @@
 'use strict';
-/* DynamCore – solid figure (v2.9.0: 10 exercises, v2.10.0: 30, v2.11.0: 50, v2.12.0: 70, v2.13.0: 90; own work, owned by DynamVic). Guided mode draws the
+/* DynamCore – solid figure (v2.9.0: 10 exercises, v2.10.0: 30, v2.11.0: 50, v2.12.0: 70, v2.13.0: 90, v2.14.0: all 133; own work, owned by DynamVic). Guided mode draws the
    exercises in X below with it; all other exercises keep the figure of anim.js, and so do the library and the exercise sheet, except the 16 in WRONG.
    It takes the approved 2D poses and tempo of anim.js unchanged (ANIMV.jointsAt / frameAt) and lifts them to 3D:
    - side view: near / far side get a real distance from the middle; a shortened limb (len) = the rest of its length goes outwards
@@ -607,6 +607,74 @@ const FIG3 = (() => {
     if (h) for (const k in J) if (Array.isArray(J[k]) && !/lat$/.test(k)) J[k] = add(J[k], [0, h, 0]);
     two((s, g) => { J[s + 't'] = add(J[s + 'f'], mul(norm(mix([9, 0, g * 3.6], [4, -9, g * 1.5], v)), 10)); arm(J, s, add(J[s + 's'], add(mul(dr(lr(-115, 85, w)), 55), [0, 0, g * 3])), [0, -1, 0]); }); beside(J, 'hip', 25); } };
 
+  /* ---------- batch 6 (Vic 18-12-2026): the last 43, built from the cues in the same way ---------- */
+  // front view: hands together on a band or a weight. Both hands go to the same point; if a shoulder cannot reach it, the point moves closer, so the hands stay together
+  const together = (J, T, pole, d = 2.5) => { const o = J.sh; for (let i = 0; i < 30 && ['ns', 'fs'].some((k, j) => V.len(sub(J[k], add(T, [j ? -d : d, 0, 0]))) > 54); i++) T = mix(o, T, .97); two((s, g) => arm(J, s, add(T, [g * d, 0, 0]), [g * pole[0], pole[1], pole[2]])); };
+  const chop = J => together(J, add(mix(J.nh, J.fh, .5), [0, 0, 26 - mix(J.nh, J.fh, .5)[2]]), [1, -.5, -.3]);   // diagonal band pull: path of the 2D hands, about 26 cm in front of the body
+  const toesFwd = J => two(s => { const z = J[s + 'k'][2], d = z * Math.abs(z) / (Math.abs(z) + 3) - z; ['k', 'f'].forEach(q => { J[s + q][2] += d; }); J[s + 't'] = add(J[s + 'f'], [(J[s + 'f'][0] - J.hip[0]) * .12, 0, 10]); });   // walking, front view: toes always to the front, and the knee of the straight leg comes forward smoothly (no jump)
+  const wideFeet = (J, z = 22) => two((s, g) => { J[s + 'k'][2] = g * (z * .65); J[s + 'f'][2] = g * z; J[s + 't'][2] = g * (z + 1); });
+  X.F01 = { yaw: 30, pitch: 14 };
+  X.L06 = { yaw: 36, pitch: 12 };
+  // hands and knees: the arm goes from the ceiling down and under the chest to the other side; the trunk turns with it and the near shoulder goes down
+  X.M03 = { yaw: 34, pitch: 18, cue: ['nh'],
+    post: J => { const w = J.tw; torso(J, [0, 52, 0], lr(4, 0, w), lr(4, -16, w), { roll: lr(30, -30, w), head: lr(-4, -40, w) }); two((s, g) => kneel(J, s, g)); arm(J, 'f', [58, 3.5, -17], [-1, 0, -.3]);
+      const p = lr(90, -130, w) * RAD; arm(J, 'n', add(J.ns, [0, Math.max(5 - J.ns[1], 55 * Math.sin(p)), 55 * Math.cos(p)]), [-1, 0, 0]); } };
+  X.F05 = { yaw: 30, pitch: 14 };
+  X.P07 = { yaw: 18, pitch: 10, post: J => two((s, g) => arm(J, s, J[s + 'h'], [g, -.3, .3])) };
+  X.C11 = { yaw: 20, pitch: 10, post: toesFwd };
+  X.C10 = { yaw: 34, pitch: 14, post: J => wideFeet(J) };   // feet wide for balance
+  X.R05 = { yaw: 34, pitch: 14 };
+  X.H13 = { yaw: 20, pitch: 12, post: J => { const d = 70 - J.hip[1]; for (const k in J) if (Array.isArray(J[k]) && !/lat$/.test(k)) J[k] = add(J[k], [0, d, 0]); } };   // the seat does not sink when the knees open (the 2D drawing lowers the body 10 cm): hips stay on the seat, feet on the foot rests
+  X.R13 = { yaw: 34, pitch: 12 };
+  X.R02 = { yaw: 36, pitch: 10 };
+  X.S04 = { yaw: 58, pitch: 10, post: J => together(J, [0, J.sh[1] - 13, lr(12, 50, J.tw)], [1, -.6, -.2]) };   // hands together in front of the chest, pressed straight forward
+  X.C16 = { yaw: 34, pitch: 16 };
+  X.H23 = { yaw: 34, pitch: 12 };
+  // 45° bench: arms crossed on the chest (the 2D drawing let the hands go through the floor at the bottom)
+  X.H19 = { yaw: 36, pitch: 12, cue: ['head'],
+    post: J => { for (const k in J) if (Array.isArray(J[k]) && !/lat$/.test(k)) J[k] = add(J[k], [0, 24, 0]);   // pad at hip height (about 86 cm), so the head stays above the floor at the bottom
+      const d = sub(J.sh, J.mid), L = V.len(d), m = mul(d, 30 / L - 1); ['sh', 'ns', 'fs', 'head'].forEach(k => { J[k] = add(J[k], m); });
+      const c = add(mix(J.sh, J.mid, .3), mul(fwd(J), 11)), dn = norm(sub(J.mid, J.sh)); two((s, g) => arm(J, s, add(c, [0, 0, -g * 5]), add(dn, [0, 0, g * .6]))); },
+    props: ({ J0, K, box }) => { box(J0.nf[0] - 16, J0.nf[0] + 12, 0, J0.nf[1] - 4, -22, 22, K.box); box(J0.nhp[0] - 10, J0.nhp[0] - 4, 0, J0.nhp[1] - 14, -4, 4, K.box); } };   // foot plate and frame under the pad
+  X.R22 = { yaw: 34, pitch: 10 };
+  X.H17 = { yaw: 36, pitch: 10 };
+  X.R21 = { yaw: 28, pitch: 10 };
+  X.C17 = { yaw: 32, pitch: 14 };
+  X.P03 = { yaw: 34, pitch: 16, post: J => two(s => { const h = J[s + 'h']; arm(J, s, [h[0], Math.max(h[1], 4.5), h[2]], sub(J[s + 'e'], mix(J[s + 's'], h, .5))); }) };   // hands lift off the floor, never through it
+  X.H10 = { yaw: 34, pitch: 16 };
+  X.R17 = { yaw: 20, pitch: 10, post: toesFwd };
+  // prone swimmers: the straight arms sweep in a half circle just above the floor, from overhead out to the side and to the hips (the 2D side view shows only the front-back part)
+  X.R06 = { yaw: 30, pitch: 30, cue: ['nh'],
+    post: J => two((s, g) => { const S = J[s + 's'], th = Math.PI * (1 - Math.min(1, Math.max(-1, (J[s + 'h'][0] - S[0]) / 55))) / 2; J[s + 'h'] = add(S, [55 * Math.cos(th), 5, g * (55 * Math.sin(th) + 6 * th / Math.PI)]); J[s + 'e'] = mix(S, J[s + 'h'], 30 / 56); }) };
+  X.L09 = { yaw: 34, pitch: 10 };
+  X.P08 = { yaw: 34, pitch: 10 };
+  X.S09 = { yaw: 34, pitch: 16 };
+  X.C18 = { yaw: 34, pitch: 12 };
+  X.F06 = { yaw: 34, pitch: 10 };
+  X.F07 = { yaw: 4, pitch: 8 };   // seen from the side: the wall in front would hide the ball and the chest
+  X.R07 = { yaw: 34, pitch: 16 };
+  X.R11 = { yaw: 30, pitch: 8, post: J => { J.top = [J.hip[0], 196, 0]; } };   // room for the pulley at the top
+  X.P05 = { yaw: 34, pitch: 14 };
+  X.C26 = { yaw: 58, pitch: 10, post: J => together(J, [0, J.sh[1] - 13, lr(12, 50, J.tw)], [1, -.6, -.2]) };
+  // chops and lifts: the band comes from the side the hands start on, high for a chop, low for a lift (cues of C13 and C14; the 2D drawing had them the other way round)
+  const anchor = (J0, J, K, box, rod, high) => { const y = high ? Math.max(J0.nh[1], J0.fh[1]) + 4 : 15, an = [J0.sh[0] - 62 * 1.25, y, 0]; box(an[0] - 3, an[0] + 3, 0, y + 4, -4, 4, K.box); rod(an, mix(J.nh, J.fh, .5), 1.5, K.ac); };
+  X.P01 = { yaw: 22, pitch: 10, skip: ['band'], post: chop, props: ({ J0, J, K, box, rod }) => anchor(J0, J, K, box, rod, true) };
+  X.R14 = { yaw: 36, pitch: 14 };
+  X.S07 = { yaw: 30, pitch: 10, post: (J, f) => { const l = f.st && f.st.lab; if (l) J.look = [.5, 0, l === 'right' ? .87 : -.87]; } };   // the 2D side view cannot show the head turn; the solid head looks right or left (the hair shows it), the caption says the side
+  X.L05 = { yaw: 34, pitch: 10 };
+  X.S05 = { yaw: 34, pitch: 14 };
+  X.C13 = { yaw: 22, pitch: 10, skip: ['band'], post: chop, props: ({ J0, J, K, box, rod }) => anchor(J0, J, K, box, rod, true) };
+  X.R08 = { yaw: 36, pitch: 10 };
+  X.C14 = { yaw: 22, pitch: 10, skip: ['band'], post: chop, props: ({ J0, J, K, box, rod }) => anchor(J0, J, K, box, rod, false) };
+  // halo: the weight goes around the head (front, side, behind, other side) at head height, both hands on it
+  X.C27 = { yaw: 22, pitch: 14,
+    post: (J, f) => { const a = lr(f.k0, f.k0 === 3 && f.k1 === 0 ? 4 : f.k1, f.e) * Math.PI / 2; together(J, [20 * Math.sin(a), 166 + 7 * (1 - Math.cos(a)), 2 + 16 * Math.cos(a)], [1, -.3, .5]); } };
+  // Y-T-W lying on the ball: key 0 arms hanging, 1 = Y (forward and out), 2 = T (straight out to the side), 3 = W (elbows bent, hands out); feet wide
+  X.R16 = { yaw: 24, pitch: 26, cue: ['nh'],
+    post: (J, f) => { wideFeet(J); const td = norm(sub(J.sh, J.hip));
+      two((s, g) => { const D = [[[0, -1, g * .07], 54], [add(td, [0, .3, g * .62]), 54], [[0, .15, g], 54], [[-.05, .2, g], 37]], A = D[f.k0], B = D[f.k1];
+        arm(J, s, add(J[s + 's'], mul(norm(mix(norm(A[0]), norm(B[0]), f.e)), lr(A[1], B[1], f.e))), [-1, -.5, 0]); }); } };
+
   /* the drawings of anim.js that show the movement wrong (hands or feet let go of the floor, wall, chair or table, the hip goes the wrong way, the stick lies in front, …): solid figure in the library and the exercise sheet too
      (Vic 17-12-2026: M05, M13, M16 and R19 in v2.11.0, the others in v2.12.0; Vic 18-12-2026: M17 in v2.13.0, hands above instead of behind the head) */
   const WRONG = ['M05', 'M13', 'M16', 'R19', 'L17', 'H20', 'R18', 'R15', 'C15', 'C30', 'F02', 'M15', 'L07', 'C12', 'L11', 'M17'];
@@ -620,11 +688,11 @@ const FIG3 = (() => {
   /* same call as ANIMV.svg, plus the side of the step; '' = not in this batch or no 3D here, then app.js takes the svg */
   function fig(id, cls = '', o = {}) {
     if (!has(id) || slow || !init()) return '';
-    const k = key(id, o.side); let b; try { b = bounds(k, ...view(k)); } catch (e) { return ''; }
-    const cap = /\bcap\b/.test(cls), ar = Math.min(2.4, Math.max(.8, (b[1] - b[0] + 8) / (b[3] - b[2] + 8 + (cap ? 20 : 0))));
-    return `<canvas class="fig3 ${cls}" data-f3="${id}"${o.side ? ` data-side="${o.side}"` : ''}${o.secs === false ? ' data-secs="0"' : ''}${o.tight ? ' data-t="1"' : ''}${o.pose ? ` data-pose="${o.pose}"` : ''} style="aspect-ratio:${ar.toFixed(3)}" aria-hidden="true"></canvas>`;
+    const k = key(id, o.side); let ar = 0;
+    if (!o.box) { let b; try { b = bounds(k, ...view(k)); } catch (e) { return ''; } const cap = /\bcap\b/.test(cls); ar = Math.min(2.4, Math.max(.8, (b[1] - b[0] + 8) / (b[3] - b[2] + 8 + (cap ? 20 : 0)))); }   // box = fixed frame (library thumbnail): no shape needed now, the frame is worked out when it is drawn
+    return `<canvas class="fig3 ${cls}" data-f3="${id}"${o.side ? ` data-side="${o.side}"` : ''}${o.secs === false ? ' data-secs="0"' : ''}${o.tight ? ' data-t="1"' : ''}${o.pose ? ` data-pose="${o.pose}"` : ''}${ar ? ` style="aspect-ratio:${ar.toFixed(3)}"` : ''} aria-hidden="true"></canvas>`;
   }
-  const lib = (id, cls, o = {}) => WRONG.includes(id) ? fig(id, cls, { ...o, ...(/\bstill\b/.test(cls) ? { pose: 1 } : {}) }) : '';   // library (still: end position, as in anim.js) and exercise sheet
+  const lib = (id, cls, o = {}) => has(id) ? fig(id, cls, { ...o, ...(/\bstill\b/.test(cls) ? { pose: 1, box: true } : {}) }) : '';   // library (still: end position, as in anim.js) and exercise sheet: since v2.14.0 every exercise with a solid figure (Vic 18-12-2026)
   function toOld() {   // put the svg figure back for every canvas on the screen
     document.querySelectorAll('canvas.fig3').forEach(el => { const still = el.classList.contains('still'); el.outerHTML = ANIMV.svg(el.dataset.f3, [...el.classList].filter(c => c !== 'fig3').join(' '), { tight: el.dataset.t === '1', secs: el.dataset.secs !== '0', ...(still ? { pose: +(el.dataset.pose || 0) } : {}) }); });
   }
@@ -636,23 +704,28 @@ const FIG3 = (() => {
     if (still) f = { k0: ks, k1: ks, e: 0 };
     else if (mStill.matches) f = { k0: 0, k1: 0, e: 0, gk: ANIM[id].tempo[0].to || 1, af: 0 };   // reduced motion: start position + path
     else { f = ANIMV.frameAt(id, ts / 1000 / ANIMV.timeline(id).period); const s = Math.max(1, Math.ceil(f.left - 1e-6)); if (capt && f.st.lab) txt = t('al_' + f.st.lab) + (el.dataset.secs !== '0' && f.st.d >= 1.5 ? ` · ${s} s` : ''); sig += `|${f.i}|${f.e.toFixed(4)}|${txt}`; }
-    if (el._k === sig) return; el._k = sig;   // nothing changes during a hold
+    if (el._k === sig) return false; el._k = sig;   // nothing changes during a hold
     const t0 = performance.now(); let good = false;
     try { good = draw(el, id, f, { theme, arrow: !still, cap: still || !capt ? 0 : capW(id, el.dataset.secs !== '0'), txt }); } catch (e) { ok = false; }
-    if (!good) return toOld();
+    if (!good) { toOld(); return false; }
     if (!still && ++cnt > 15) { if (performance.now() - t0 > SLOW) late++; if (cnt === 75) { if (late > 30) { slow = true; toOld(); } cnt = 15; late = 0; } }   // most pictures too slow for 30 a second: old figure until the app restarts (one hiccup does not count)
+    return true;
   }
-  function loop(ts) {
+  /* still pictures (library, "Hierna"): only those on or near the screen, new ones for at most 12 ms per screen frame (at least one), so scrolling stays smooth on a slow phone; the rest when scrolled to (v2.14.0: the library has up to 133) */
+  const BUDGET = 12, near = el => { const r = el.getBoundingClientRect(); return r.bottom > -150 && r.top < innerHeight + 150; };
+  function tick(ts) {   // v2.14.0: was also called loop, like the ring function above, which it replaced: a kettlebell handle could stop the animation
     running = false; if (document.hidden) return;
     const c = [...document.querySelectorAll('canvas.fig3')].filter(el => el.clientWidth); if (!c.length) return;   // not on the screen (guided mode or sheet closed): no work
-    const due = ts - last >= FRAME - 2 || c.some(el => !el._k); if (due) { last = ts; c.forEach(el => paint(el, ts)); }   // a new canvas is drawn at once
-    if (!due || !mStill.matches && c.some(el => el.isConnected && !el.classList.contains('still'))) kick();
+    const mv = c.filter(el => !el.classList.contains('still')), st = c.filter(el => el.classList.contains('still') && near(el)); let more = false;
+    const due = ts - last >= FRAME - 2 || c.some(el => !el._k && (mv.includes(el) || st.includes(el)));
+    if (due) { last = ts; mv.forEach(el => paint(el, ts)); const t0 = performance.now(); let k = 0; for (const el of st) { if (k && performance.now() - t0 > BUDGET) { more = true; break; } if (paint(el, ts)) k++; } }   // a new canvas is drawn at once
+    if (!due || more || !mStill.matches && mv.some(el => el.isConnected)) kick();
   }
-  function kick() { if (!running) { running = true; requestAnimationFrame(loop); } }
+  function kick() { if (!running) { running = true; requestAnimationFrame(tick); } }
   if (box0()) {   // a new step: draw before the browser shows it, then keep moving
     new MutationObserver(() => { const g = box0(); if (g.hidden) return; const c = [...g.querySelectorAll('canvas.fig3')]; if (c.some(el => !el._k)) { last = performance.now(); c.forEach(el => { if (!el._k) paint(el, last); }); } if (c.length) kick(); }).observe(box0(), { childList: true, subtree: true });
     new MutationObserver(() => { if ([...document.querySelectorAll('canvas.fig3')].some(el => !el._k)) kick(); }).observe(document.body, { childList: true, subtree: true });   // library and exercise sheet
-    document.addEventListener('visibilitychange', kick); window.addEventListener('resize', kick);
+    document.addEventListener('visibilitychange', kick); window.addEventListener('resize', kick); window.addEventListener('scroll', kick, { passive: true, capture: true });
     [mDark, mStill].forEach(m => m.addEventListener && m.addEventListener('change', kick));
   }
   return { has, fig, lib, wrong: () => [...WRONG], ids: () => [...new Set(Object.keys(X).map(k => k.split('_')[0]))], state: () => ({ ok, lost, slow }),
