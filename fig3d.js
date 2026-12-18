@@ -567,9 +567,10 @@ const FIG3 = (() => {
   X.F03 = { yaw: 34, pitch: 14, skip: ['roller'], post: J => { const w = J.tw; torso(J, [lr(4.5, -17.8, w), lr(14, 17.5, w), 0], 160, 172, { head: 176 }); two((s, g) => leg(J, s, [44, 4, g * 12], [0, 1, 0]));
     const f = fwd(J); arm(J, 'n', add(J.fs, add(mul(f, 9), [3, 0, 3])), [.3, .4, 1]); arm(J, 'f', add(J.ns, add(mul(f, 13), [5, 0, -3])), [.3, .4, -1]); },
     props: ({ K, rod }) => rod([-46, 9, -30], [-46, 9, 30], 9, K.ac) };
-  // sits with the hands behind on the floor, hips up, both calves on the roller; rolls slowly forward and back, the feet turn in and out
-  X.F04 = { yaw: 34, pitch: 14, skip: ['roller'], post: J => { const w = J.tw, x = lr(-10, 10, w), q = 35 * Math.sin(2 * Math.PI * w) * RAD; torso(J, [x, 18, 0], lr(138, 147, w), lr(138, 147, w), { head: lr(118, 127, w) });
-    two((s, g) => { arm(J, s, [-48, 3.5, g * 20], [-1, 0, g * .3]); leg(J, s, [x + 90, 24, g * 9], [0, 1, 0], [.25, Math.cos(q), -g * Math.sin(q)]); }); },
+  // sits with the hands behind on the floor, hips up, both calves on the roller; rolls slowly forward and back, the feet turn in and out.
+  // v3.0.0 (Vic 18-12-2026 "not natural"): trunk at one angle and the hands halfway the shoulder path, so the arms stay almost straight (they were bent out to the side)
+  X.F04 = { yaw: 34, pitch: 14, skip: ['roller'], post: J => { const w = J.tw, x = lr(-10, 10, w), q = 35 * Math.sin(2 * Math.PI * w) * RAD; torso(J, [x, 18, 0], 140, 140, { head: 122 });
+    two((s, g) => { arm(J, s, [-46, 3.5, g * 19], [-1, 0, g * .2]); leg(J, s, [x + 90, 24, g * 9], [0, 1, 0], [.25, Math.cos(q), -g * Math.sin(q)]); }); },
     props: ({ K, rod }) => rod([66, 9, -30], [66, 9, 30], 9, K.ac) };
   // roller under the shoulder blades, hips on the floor, hands behind the head; the upper back bends back over the roller
   X.M10 = { yaw: 22, pitch: 22, skip: ['roller'], post: J => { const w = J.tw; torso(J, [0, 12, 0], 158, lr(180, 192, w), { head: lr(182, 196, w) }); two((s, g) => leg(J, s, [44, 4, g * 12], [0, 1, 0])); behindHead(J, 1.5); },
@@ -613,36 +614,67 @@ const FIG3 = (() => {
   const chop = J => together(J, add(mix(J.nh, J.fh, .5), [0, 0, 26 - mix(J.nh, J.fh, .5)[2]]), [1, -.5, -.3]);   // diagonal band pull: path of the 2D hands, about 26 cm in front of the body
   const toesFwd = J => two(s => { const z = J[s + 'k'][2], d = z * Math.abs(z) / (Math.abs(z) + 3) - z; ['k', 'f'].forEach(q => { J[s + q][2] += d; }); J[s + 't'] = add(J[s + 'f'], [(J[s + 'f'][0] - J.hip[0]) * .12, 0, 10]); });   // walking, front view: toes always to the front, and the knee of the straight leg comes forward smoothly (no jump)
   const wideFeet = (J, z = 22) => two((s, g) => { J[s + 'k'][2] = g * (z * .65); J[s + 'f'][2] = g * z; J[s + 't'][2] = g * (z + 1); });
+  /* fixes of Vic's list 18-12-2026 (v3.0.0): shift = move the whole figure; kneelF = kneeling seen from the front (x = sideways, +z = forward): knee on the mat
+     under the hip, shin and foot flat to the BACK (the 2D front view has no depth, so the shin pointed forward: the knee looked bent the wrong way) */
+  const shift = (J, v) => { for (const k in J) if (Array.isArray(J[k]) && typeof J[k][0] === 'number' && !/lat$|look/.test(k)) J[k] = add(J[k], v); };
+  const kneelF = (J, s) => { const h = J[s + 'hp']; J[s + 'k'] = [h[0], 6, h[2] - 2]; J[s + 'f'] = [h[0], 5, h[2] - 46]; J[s + 't'] = [h[0], 4, h[2] - 56]; };
+  const kneelDown = J => shift(J, [0, 52 - J.hip[1], 0]);   // hip 46 cm above the knee on the mat
+  const halfKneel = J => { kneelDown(J); kneelF(J, 'n'); leg(J, 'f', [J.fhp[0] - 6, 4, 44], [0, 1, .2], [0, 0, 1]); };   // rear knee down, front foot flat, front knee about 90°
+  const KMAT = [-48, 48, -66, 56];
+  // arms hang beside the body, outside the trunk (they hung inside it: no arms visible), elbows a little back
+  const carry = J => { toesFwd(J); two((s, g) => arm(J, s, [J[s + 's'][0] + g * 6, J[s + 's'][1] - 54, 1.5], [0, 0, -1])); };
   X.F01 = { yaw: 30, pitch: 14 };
-  X.L06 = { yaw: 36, pitch: 12 };
+  // feet flat on the plate: the plate stands square to the sled (52°), toes along the plate; a closed plate instead of five loose bars (the feet showed through the gaps)
+  X.L06 = { yaw: 36, pitch: 12, skip: ['sled'], post: J => two(s => { J[s + 't'] = add(J[s + 'f'], [-7.9, 6.2, 0]); }),
+    props: ({ J, K, rod }) => { const d = [.616, .788, 0], q = [-.788, .616, 0], c = add(mix(J.nf, J.ff, .5), mul(d, 7)); c[2] = 0; for (let z = -21; z <= 21; z += 3.5) rod(add(c, add(mul(q, -15), [0, 0, z])), add(c, add(mul(q, 21), [0, 0, z])), 3, K.box); } };
   // hands and knees: the arm goes from the ceiling down and under the chest to the other side; the trunk turns with it and the near shoulder goes down
   X.M03 = { yaw: 34, pitch: 18, cue: ['nh'],
     post: J => { const w = J.tw; torso(J, [0, 52, 0], lr(4, 0, w), lr(4, -16, w), { roll: lr(30, -30, w), head: lr(-4, -40, w) }); two((s, g) => kneel(J, s, g)); arm(J, 'f', [58, 3.5, -17], [-1, 0, -.3]);
       const p = lr(90, -130, w) * RAD; arm(J, 'n', add(J.ns, [0, Math.max(5 - J.ns[1], 55 * Math.sin(p)), 55 * Math.cos(p)]), [-1, 0, 0]); } };
-  X.F05 = { yaw: 30, pitch: 14 };
-  X.P07 = { yaw: 18, pitch: 10, post: J => two((s, g) => arm(J, s, J[s + 'h'], [g, -.3, .3])) };
-  X.C11 = { yaw: 20, pitch: 10, post: toesFwd };
+  // sits on the roller with the back of the thighs, hands on the floor behind with straight arms, hips up, legs long; the body rolls 20 cm, from the knee towards the buttock
+  X.F05 = { yaw: 30, pitch: 14, skip: ['roller'], post: J => { const x = lr(-10, 10, J.tw); torso(J, [x, 26, 0], 150, 150, { head: 128 });
+    two((s, g) => { arm(J, s, [-52, 3.5, g * 19], [-1, 0, g * .2]); leg(J, s, [x + 90, 26, g * 9], [0, 1, 0], [.45, .9, 0]); }); },
+    props: ({ K, rod }) => rod([28, 9, -30], [28, 9, 30], 9, K.ac) };
+  // skater hop: the body flies in an arc (about 12 cm high) from one leg to the other; legs and arms keep their length (the 2D mix shortened them, so the knee jumped forward)
+  X.P07 = { yaw: 18, pitch: 10, post: (J, f) => { const m = f.k0 !== f.k1 ? Math.sin(Math.PI * f.e) : 0, F = { n: [J.nf[0], J.nf[1], 0], f: [J.ff[0], J.ff[1], 0] }, H = { n: [J.nh[0], J.nh[1], 4], f: [J.fh[0], J.fh[1], 4] };
+    shift(J, [0, 12 * m, 0]); two((s, g) => { leg(J, s, add(F[s], [0, 12 * m + 4 * m, 0]), [0, .15, 1], [0, -.3 * m, 1]); arm(J, s, add(H[s], [0, 12 * m, 0]), [g, -.3, .3]); }); } };
+  X.C11 = { yaw: 20, pitch: 10, post: carry };
   X.C10 = { yaw: 34, pitch: 14, post: J => wideFeet(J) };   // feet wide for balance
-  X.R05 = { yaw: 34, pitch: 14 };
-  X.H13 = { yaw: 20, pitch: 12, post: J => { const d = 70 - J.hip[1]; for (const k in J) if (Array.isArray(J[k]) && !/lat$/.test(k)) J[k] = add(J[k], [0, d, 0]); } };   // the seat does not sink when the knees open (the 2D drawing lowers the body 10 cm): hips stay on the seat, feet on the foot rests
+  // one-arm row: knee and hand of the other side on a bench (43 cm, seen from that side and the front); the rowing hand has its own dumbbell (the 2D drawing let a second one appear when the hands overlapped: it flickered)
+  X.R05 = { yaw: 118, pitch: 22, skip: ['box', 'db'], grip: true,
+    post: J => { const w = J.tw; torso(J, [0, 94, 0], 6, 6, { head: 8 }); J.fk = [0, 48.5, -12]; J.ff = [-44, 48, -12]; J.ft = [-53, 45, -12]; leg(J, 'n', [10, 5, 15], [1, 0, .2]);
+      arm(J, 'f', [57, 45.5, -18], [-1, 0, -.3]); J.fhd = [[1, 0, 0], [0, 1, 0]]; arm(J, 'n', add(J.ns, [lr(0, -27, w), lr(-54, -13, w), 2]), [lr(-.2, -.6, w), 1, .2]); },
+    props: ({ J, K, box, rod }) => { seat(-52, 66, -30, -2, 43, K, box, rod); dumbbell(J.nh, [1, 0, 0], K, .95); } };
+  // the seat does not sink when the knees open (the 2D drawing lowers the body 10 cm): hips stay on the seat, feet on the foot rests; hands on the handles beside the seat
+  X.H13 = { yaw: 20, pitch: 12, grip: true, post: J => { shift(J, [0, 70 - J.hip[1], 0]); two((s, g) => arm(J, s, [g * 26, 77, 7], [g * .4, -.2, -1])); },
+    props: ({ K, rod }) => two((s, g) => { rod([g * 26, 66, 7], [g * 26, 82, 7], 1.8, K.box); rod([g * 26, 66, 7], [g * 20, 58, 2], 1.8, K.box); }) };
   X.R13 = { yaw: 34, pitch: 12 };
   X.R02 = { yaw: 36, pitch: 10 };
-  X.S04 = { yaw: 58, pitch: 10, post: J => together(J, [0, J.sh[1] - 13, lr(12, 50, J.tw)], [1, -.6, -.2]) };   // hands together in front of the chest, pressed straight forward
+  X.S04 = { yaw: 58, pitch: 10, mat: KMAT, post: J => { kneelDown(J); two(s => kneelF(J, s)); together(J, [0, J.sh[1] - 13, lr(12, 50, J.tw)], [1, -.6, -.2]); } };   // on both knees, shins flat behind; hands together in front of the chest, pressed straight forward
   X.C16 = { yaw: 34, pitch: 16 };
   X.H23 = { yaw: 34, pitch: 12 };
-  // 45° bench: arms crossed on the chest (the 2D drawing let the hands go through the floor at the bottom)
-  X.H19 = { yaw: 36, pitch: 12, cue: ['head'],
+  // 45° bench: arms crossed on the chest (the 2D drawing let the hands go through the floor at the bottom); the pad lies under the FRONT of the thighs up to the hips
+  // (the 2D bench lay on the back of the legs), the heels under the ankle roller, the feet on the plate
+  X.H19 = { yaw: 36, pitch: 12, cue: ['head'], skip: ['bench45'],
     post: J => { for (const k in J) if (Array.isArray(J[k]) && !/lat$/.test(k)) J[k] = add(J[k], [0, 24, 0]);   // pad at hip height (about 86 cm), so the head stays above the floor at the bottom
       const d = sub(J.sh, J.mid), L = V.len(d), m = mul(d, 30 / L - 1); ['sh', 'ns', 'fs', 'head'].forEach(k => { J[k] = add(J[k], m); });
       const c = add(mix(J.sh, J.mid, .3), mul(fwd(J), 11)), dn = norm(sub(J.mid, J.sh)); two((s, g) => arm(J, s, add(c, [0, 0, -g * 5]), add(dn, [0, 0, g * .6]))); },
-    props: ({ J0, K, box }) => { box(J0.nf[0] - 16, J0.nf[0] + 12, 0, J0.nf[1] - 4, -22, 22, K.box); box(J0.nhp[0] - 10, J0.nhp[0] - 4, 0, J0.nhp[1] - 14, -4, 4, K.box); } };   // foot plate and frame under the pad
+    props: ({ J0, K, box, rod }) => { const A = J0.nf, B = J0.nhp, d = norm(sub(B, A)), q = [d[1], -d[0], 0], P0 = mix(A, B, .45), P1 = add(B, mul(d, 3)), Pm = add(mix(P0, P1, .5), mul(q, 15));   // q = towards the front of the legs (the person looks down)
+      [-13, -6.5, 0, 6.5, 13].forEach(z => rod(add(add(P0, mul(q, 12)), [0, 0, z - P0[2]]), add(add(P1, mul(q, 12)), [0, 0, z - P1[2]]), 3.5, K.box));   // pad
+      const R = add(A, mul(q, -7.5)); rod(add(R, [0, 0, -15 - R[2]]), add(R, [0, 0, 15 - R[2]]), 4, K.box);   // ankle roller on the back of the ankles
+      box(A[0] - 16, A[0] + 12, 0, A[1] - 4, -22, 22, K.box); box(Pm[0] - 3, Pm[0] + 3, 0, Pm[1], -4, 4, K.box); rod([A[0] + 4, A[1] - 4, 0], [Pm[0], Pm[1], 0], 2.5, K.box); } };   // foot plate, post under the pad, beam
   X.R22 = { yaw: 34, pitch: 10 };
-  X.H17 = { yaw: 36, pitch: 10 };
-  X.R21 = { yaw: 28, pitch: 10 };
+  // band under both feet and behind the neck; the hands hold it beside the neck, elbows down (as for a back squat); two strands from the feet to the hands
+  X.H17 = { yaw: 36, pitch: 10, skip: ['band2'], grip: true, post: J => { const u = norm(sub(J.sh, J.mid)), f = fwd(J); two((s, g) => arm(J, s, add(J.sh, add(add(mul(J.lat, g * 27), mul(u, 3)), mul(f, -3))), add(mul(u, -1), mul(f, -.3)))); },
+    props: ({ J, K, rod }) => { const u = norm(sub(J.sh, J.mid)), f = fwd(J), nk = add(J.sh, add(mul(u, 5), mul(f, -8))); rod(J.nh, nk, 1.6, K.ac); rod(nk, J.fh, 1.6, K.ac); two(s => rod(add(J[s + 'f'], [4, -3, 0]), J[s + 'h'], 1.6, K.ac)); } };
+  // hands flat on the wall at shoulder height, elbows down and a little out; the wall reaches above the head (the 2D wall ended below the hands)
+  X.R21 = { yaw: 28, pitch: 10, skip: ['wall'], post: J => { J.top = [81, 178, 0]; two((s, g) => { arm(J, s, [77, 145, g * 21], [0, -1, g * .7]); J[s + 'hd'] = [[0, 1, 0], [1, 0, 0]]; }); },   // top: room for the top of the wall
+    props: ({ K, box }) => box(79.8, 83, 0, 165, -50, 50, K.wall) };
   X.C17 = { yaw: 32, pitch: 14 };
-  X.P03 = { yaw: 34, pitch: 16, post: J => two(s => { const h = J[s + 'h']; arm(J, s, [h[0], Math.max(h[1], 4.5), h[2]], sub(J[s + 'e'], mix(J[s + 's'], h, .5))); }) };   // hands lift off the floor, never through it
+  // hand-release push-up: the hands stay beside the chest (the 2D drawing swung them back to the hips); at the bottom, chest on the floor, they lift a few cm and come down again
+  X.P03 = { yaw: 30, pitch: 14, post: J => { const up = 6 * Math.max(0, (J.tw - .82) / .18); two((s, g) => arm(J, s, [57, 4 + up, g * 22], [-1, .8, g * .8])); } };
   X.H10 = { yaw: 34, pitch: 16 };
-  X.R17 = { yaw: 20, pitch: 10, post: toesFwd };
+  X.R17 = { yaw: 20, pitch: 10, post: carry };
   // prone swimmers: the straight arms sweep in a half circle just above the floor, from overhead out to the side and to the hips (the 2D side view shows only the front-back part)
   X.R06 = { yaw: 30, pitch: 30, cue: ['nh'],
     post: J => two((s, g) => { const S = J[s + 's'], th = Math.PI * (1 - Math.min(1, Math.max(-1, (J[s + 'h'][0] - S[0]) / 55))) / 2; J[s + 'h'] = add(S, [55 * Math.cos(th), 5, g * (55 * Math.sin(th) + 6 * th / Math.PI)]); J[s + 'e'] = mix(S, J[s + 'h'], 30 / 56); }) };
@@ -650,11 +682,20 @@ const FIG3 = (() => {
   X.P08 = { yaw: 34, pitch: 10 };
   X.S09 = { yaw: 34, pitch: 16 };
   X.C18 = { yaw: 34, pitch: 12 };
-  X.F06 = { yaw: 34, pitch: 10 };
-  X.F07 = { yaw: 4, pitch: 8 };   // seen from the side: the wall in front would hide the ball and the chest
+  // standing on one leg (the 2D figure stood 12 cm above the floor), the other foot flat on a small ball (9 cm) that stays in place: the sole rolls over it from the heel (start) to the toes
+  X.F06 = { yaw: 40, pitch: 16, skip: ['ball'], post: J => { shift(J, [0, 4 - J.ff[1], 0]); leg(J, 'n', [lr(10.5, -5.5, J.tw), 13, 10], [1, 0, .1]); J.nt = add(J.nf, [10, 0, 0]); },
+    props: ({ K, ball }) => ball([6.5, 4.5, 10], 4.5, K.ac) };
+  // pec release: the ball lies between the chest (just under the collarbone) and the wall; the arm on that side goes slowly out to the side and up, parallel to the wall.
+  // Seen from behind, so the wall is behind the figure and the sideways arm shows (from the side it came straight at you)
+  X.F07 = { yaw: -50, pitch: 12, skip: ['wall', 'ball'], cue: ['nh'],
+    post: J => { torso(J, [0, 94, 0], 84, 84, { head: 86 }); leg(J, 'n', [0, 4, 10], [1, 0, 0]); leg(J, 'f', [0, 4, -10], [1, 0, 0]);
+      const a = lr(5, 150, J.tw) * RAD; arm(J, 'n', add(J.ns, mul([.12, -Math.cos(a), Math.sin(a)], 55)), [-1, 0, 0]); arm(J, 'f', add(J.fs, [3, -54, -3]), [-1, 0, 0]); },
+    props: ({ J, K, ball, box }) => { const c = add(add(J.sh, mul(J.lat, 9)), add(mul(fwd(J), 18), [0, -7, 0])); ball(c, 7, K.ac); box(c[0] + 7, c[0] + 10, 0, 190, -40, 60, K.wall); } };
   X.R07 = { yaw: 34, pitch: 16 };
   X.R11 = { yaw: 30, pitch: 8, post: J => { J.top = [J.hip[0], 196, 0]; } };   // room for the pulley at the top
-  X.P05 = { yaw: 34, pitch: 14 };
+  // knee tuck on the ball: the ball (54 cm) stays under the ankles and rolls along; shins and feet lie on top of it (the 2D ball had a fixed size and the shins sank into it), the knees come to the chest
+  X.P05 = { yaw: 34, pitch: 14, skip: ['floorball'], post: J => { const A = [lr(-90, -8, J.tw), 58, 0]; two((s, g) => leg(J, s, add(A, [0, 0, g * 9]), [1, -1, 0], [-.95, -.2, 0])); },
+    props: ({ J, K, ball }) => ball([mix(J.nf, J.ff, .5)[0] - 2, 27, 0], 27, K.ac) };
   X.C26 = { yaw: 58, pitch: 10, post: J => together(J, [0, J.sh[1] - 13, lr(12, 50, J.tw)], [1, -.6, -.2]) };
   // chops and lifts: the band comes from the side the hands start on, high for a chop, low for a lift (cues of C13 and C14; the 2D drawing had them the other way round)
   const anchor = (J0, J, K, box, rod, high) => { const y = high ? Math.max(J0.nh[1], J0.fh[1]) + 4 : 15, an = [J0.sh[0] - 62 * 1.25, y, 0]; box(an[0] - 3, an[0] + 3, 0, y + 4, -4, 4, K.box); rod(an, mix(J.nh, J.fh, .5), 1.5, K.ac); };
@@ -663,15 +704,17 @@ const FIG3 = (() => {
   X.S07 = { yaw: 30, pitch: 10, post: (J, f) => { const l = f.st && f.st.lab; if (l) J.look = [.5, 0, l === 'right' ? .87 : -.87]; } };   // the 2D side view cannot show the head turn; the solid head looks right or left (the hair shows it), the caption says the side
   X.L05 = { yaw: 34, pitch: 10 };
   X.S05 = { yaw: 34, pitch: 14 };
-  X.C13 = { yaw: 22, pitch: 10, skip: ['band'], post: chop, props: ({ J0, J, K, box, rod }) => anchor(J0, J, K, box, rod, true) };
+  X.C13 = { yaw: 22, pitch: 10, skip: ['band'], mat: KMAT, post: J => { halfKneel(J); chop(J); }, props: ({ J0, J, K, box, rod }) => anchor(J0, J, K, box, rod, true) };
   X.R08 = { yaw: 36, pitch: 10 };
-  X.C14 = { yaw: 22, pitch: 10, skip: ['band'], post: chop, props: ({ J0, J, K, box, rod }) => anchor(J0, J, K, box, rod, false) };
+  X.C14 = { yaw: 22, pitch: 10, skip: ['band'], mat: KMAT, post: J => { halfKneel(J); chop(J); }, props: ({ J0, J, K, box, rod }) => anchor(J0, J, K, box, rod, false) };
   // halo: the weight goes around the head (front, side, behind, other side) at head height, both hands on it
   X.C27 = { yaw: 22, pitch: 14,
     post: (J, f) => { const a = lr(f.k0, f.k0 === 3 && f.k1 === 0 ? 4 : f.k1, f.e) * Math.PI / 2; together(J, [20 * Math.sin(a), 166 + 7 * (1 - Math.cos(a)), 2 + 16 * Math.cos(a)], [1, -.3, .5]); } };
   // Y-T-W lying on the ball: key 0 arms hanging, 1 = Y (forward and out), 2 = T (straight out to the side), 3 = W (elbows bent, hands out); feet wide
-  X.R16 = { yaw: 24, pitch: 26, cue: ['nh'],
-    post: (J, f) => { wideFeet(J); const td = norm(sub(J.sh, J.hip));
+  // the ball (65 cm) stands on the floor under the belly (the 2D ball floated); legs long to the back, toes on the floor, feet wide
+  X.R16 = { yaw: 24, pitch: 26, cue: ['nh'], skip: ['circ'],
+    props: ({ J0, K, ball }) => { const d = norm(sub(J0.sh, J0.hip)), n = [d[1], -d[0], 0], B = add(mix(J0.hip, J0.sh, .35), mul(n, 11)), R = B[1] / (1 - n[1]); ball([B[0] + n[0] * R, R, 0], R, K.ac); },
+    post: (J, f) => { two((s, g) => leg(J, s, [J.hip[0] - 50, 12, g * 22], [0, -1, 0], [-.25, -.97, 0])); const td = norm(sub(J.sh, J.hip));
       two((s, g) => { const D = [[[0, -1, g * .07], 54], [add(td, [0, .3, g * .62]), 54], [[0, .15, g], 54], [[-.05, .2, g], 37]], A = D[f.k0], B = D[f.k1];
         arm(J, s, add(J[s + 's'], mul(norm(mix(norm(A[0]), norm(B[0]), f.e)), lr(A[1], B[1], f.e))), [-1, -.5, 0]); }); } };
 
