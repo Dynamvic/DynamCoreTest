@@ -384,6 +384,7 @@ nav.tabs a[aria-current]{color:var(--accent)}
 .gmid .kind{font-family:var(--display);font-weight:700;font-size:16px;letter-spacing:.14em;text-transform:uppercase;color:var(--gacc)}
 /* v2.6.1: the figure row may shrink (minmax(0,auto)) and the figure never gets higher than its row, so the number is never printed over it */
 .gm-work{grid-template-rows:auto minmax(0,auto)}
+.gm-work.fit{grid-template-rows:auto auto}   /* v3.0.0: app.js gave the figure the height that is left over (fitFig), so its row is exactly the figure */
 .gmid svg.gfig,.gmid canvas.gfig{width:min(92vw,520px);min-height:0;max-height:min(100%,clamp(150px,calc(100vh - 480px),40vh));background:var(--soft);border-radius:16px}
 .gmid .num{display:flex;align-items:baseline;justify-content:center;gap:8px}
 .gmid .big{font-family:var(--display);font-weight:800;font-size:min(40vw,200px);line-height:.95;font-variant-numeric:tabular-nums}

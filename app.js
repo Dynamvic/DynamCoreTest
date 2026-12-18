@@ -1050,11 +1050,27 @@ function render() {
       <button class="gicon" data-act="gvoice" aria-label="${t('g_voice')}">${P.voice === false ? IC.mute : IC.sound}</button></div></div>
     <div class="gmid ${s.kind === 'work' ? 'gm-work' : 'gm-rest'}${G.flash ? ' gin' : ''}">${mid}${restAdj}</div>
     <div class="gfoot${act ? ' two' : ''}">${act}<div class="gbtns${s.kind === 'work' ? ' four' : ''}"><button data-act="gback" ${prevWork() < 0 ? 'disabled' : ''}>${IC.left}<span>${t('g_back')}</span></button><button class="main" data-act="gpause">${G.paused ? t('g_resume') : t('g_pause')}</button>${s.kind === 'work' ? `<button class="pn" data-act="gpain">${t('g_pain')}</button>` : ''}<button data-act="gnext" data-v="skip"><span>${t('g_skip')}</span>${IC.right}</button></div></div>`;
+  fitFig(el);
   if (G.flash) {
     G.flash = false; const f = document.createElement('div'); f.className = 'gflash'; f.setAttribute('aria-hidden', 'true'); el.appendChild(f);
     setTimeout(() => f.remove(), 700);
   }
 }
+/* v3.0.0 (Vic's phone test 18-12-2026): the figure gets exactly the height that the texts leave over. Safari on the iPhone does not shrink the figure
+   with its grid row (Chrome does), so on a full screen the figure covered the top of the number. Now the row is as high as the figure (class fit).
+   Landscape keeps its own layout (figure beside the text). */
+const LAND = typeof matchMedia === 'function' ? matchMedia('(orientation:landscape) and (max-height:540px)') : { matches: false };
+function fitFig(el) {
+  const g = el && el.querySelector('.gm-work'), c = g && g.querySelector('.gfig'); if (!c) return;
+  c.style.maxHeight = ''; g.classList.remove('fit'); if (LAND.matches) return;
+  const cs = getComputedStyle(g), gap = parseFloat(cs.rowGap) || 0, h0 = c.getBoundingClientRect().height; let used = 0, n = 0;
+  for (const k of g.children) if (k !== c) { used += k.getBoundingClientRect().height; n++; }
+  const room = Math.floor(g.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0) - used - gap * n);
+  if (room < h0) c.style.maxHeight = Math.max(0, room) + 'px';   // only a very small screen (320 × 568) has almost no room left, as in v2.8.0
+  g.classList.add('fit');
+}
+addEventListener('resize', () => fitFig(document.getElementById('guided')));
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitFig(document.getElementById('guided')));   // the number and the name get their real size once the fonts are loaded
 /* v2.2: "Hierna" block during rest/ready/switch: still picture of the start position, name, equipment (what this athlete has) and first cue */
 function upNext(id) {
   const e = EXMAP[id]; if (!e) return '';
